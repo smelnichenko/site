@@ -96,11 +96,14 @@ function Pair({
               domain={[0, 'auto']}
             />
             <Tooltip
-              labelFormatter={(d) => dayLabel(String(d))}
+              labelFormatter={(d) => (typeof d === 'string' ? dayLabel(d) : d)}
               cursor={{ stroke: INK, strokeDasharray: '3 3' }}
             />
             {/* the series' own order, blue first: recharts sorts a legend by name unless told not to */}
             <Legend
+              // recharts 3.10 deprecates it for `position`, whose own default styles move the legend: a
+              // UI change, to be shown before it ships
+              // eslint-disable-next-line sonarjs/deprecation
               verticalAlign="top"
               height={24}
               iconType="plainline"
@@ -159,7 +162,7 @@ function Single({
               domain={[0, 'auto']}
             />
             <Tooltip
-              labelFormatter={(d) => dayLabel(String(d))}
+              labelFormatter={(d) => (typeof d === 'string' ? dayLabel(d) : d)}
               formatter={(v) => (usd ? formatUsd(Number(v)) : String(v))}
               cursor={{ fill: 'rgba(0,0,0,0.04)' }}
             />
