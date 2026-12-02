@@ -3,9 +3,6 @@
 when:
   - branch: main
     event: push
-  # a manual run on a branch: the tests, the build and the image pushed under its short sha, no sonar analysis and
-  # nothing deployed - the way a change to the build is proven (its image compared with production's) before its merge
-  - event: manual
 
 clone:
   - name: git
@@ -47,9 +44,6 @@ steps:
   - name: sonar
     image: node:26-bookworm-slim
     depends_on: [test]
-    when:
-      - event: push
-        branch: main
     commands:
       - '[ -n "$SONAR_TOKEN" ] && [ -n "$SONAR_HOST_URL" ] || { echo "SONAR_TOKEN or SONAR_HOST_URL is missing: the main analysis cannot run"; exit 1; }'
       - npx sonarqube-scanner -Dsonar.qualitygate.wait=false
@@ -70,7 +64,7 @@ steps:
             target:
               env: NPM_CONFIG_REGISTRY
 
-  # ============== BUILD + PUSH IMAGE (rootless BuildKit) ==============
+  # ============== BUILD + PUSH IMAGE (Kaniko) ==============
   - name: build-dist
     image: node:26-bookworm-slim
     volumes:
@@ -86,7 +80,7 @@ steps:
       - cp -r dist .docker-context/
       - cp Dockerfile.runtime .docker-context/Dockerfile
       - cp nginx.conf nginx.conf.template security-headers.conf security-headers-base.conf docker-entrypoint.sh .docker-context/
-    depends_on: [test]
+    depends_on: [test, sonar]
     backend_options:
       kubernetes:
         securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 } # node, the image's own
@@ -96,31 +90,28 @@ steps:
             target:
               env: NPM_CONFIG_REGISTRY
 
-  # ci-tools' buildkit image, under the node's ci-buildkit AppArmor and seccomp profiles (the only namespace and pods
-  # allowed them); its layer cache in the registry (mode=max), a failed cache write never failing the build. After the
-  # build alone, so a manual run (no sonar) builds too; the deploy still waits for sonar.
   - name: push-image
-    image: git.pmon.dev/schnappy/buildkit:latest
-    pull: true
+    image: gcr.io/kaniko-project/executor:debug
     commands:
-      - mkdir -p "$HOME/.docker"
+      - mkdir -p /kaniko/.docker
       - |
-        echo "{\"auths\":{\"git.pmon.dev\":{\"username\":\"$REGISTRY_USER\",\"password\":\"$REGISTRY_TOKEN\"}}}" > "$HOME/.docker/config.json"
-      - >-
-        buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=.docker-context --local dockerfile=.docker-context
-        --output type=image,name=git.pmon.dev/schnappy/site:$(echo "$CI_COMMIT_SHA" | cut -c1-7),push=true
-        --export-cache type=registry,ref=git.pmon.dev/schnappy/site/cache:buildkit,mode=max,ignore-error=true
-        --import-cache type=registry,ref=git.pmon.dev/schnappy/site/cache:buildkit
-        --progress plain
+        echo "{\"auths\":{\"git.pmon.dev\":{\"username\":\"$REGISTRY_USER\",\"password\":\"$REGISTRY_TOKEN\"}}}" > /kaniko/.docker/config.json
+      - GIT_HASH=$(echo "$CI_COMMIT_SHA" | cut -c1-7)
+      - |
+        ls -la .docker-context/
+        /kaniko/executor \
+          --context=.docker-context \
+          --dockerfile=.docker-context/Dockerfile \
+          --destination=git.pmon.dev/schnappy/site:$GIT_HASH \
+          --skip-tls-verify-registry=git.pmon.dev \
+          --registry-mirror=nexus.pmon.dev:8082 \
+          --insecure-registry=nexus.pmon.dev:8082 \
+          --cache=true \
+          --cache-repo=git.pmon.dev/schnappy/site/cache
     depends_on: [build-dist]
     backend_options:
       kubernetes:
-        securityContext:
-          runAsNonRoot: true
-          runAsUser: 1000
-          runAsGroup: 1000
-          apparmorProfile: { type: Localhost, localhostProfile: ci-buildkit }
-          seccompProfile: { type: Localhost, localhostProfile: ci-buildkit.json }
+        securityContext: { runAsNonRoot: false, runAsUser: 0, runAsGroup: 0 } # Kaniko builds as root - root only inside its user namespace
         secrets:
           - name: woodpecker-ci-secrets
             key: registry_user
@@ -134,12 +125,9 @@ steps:
   # ============== UPDATE INFRA REPO (Argo CD syncs) ==============
   - name: update-infra
     image: git.pmon.dev/schnappy/ci-tools:latest # ci-deploy in it; its user ci (uid 1000)
-    when:
-      - event: push
-        branch: main
     commands:
       - ci-deploy site test
-    depends_on: [push-image, sonar]
+    depends_on: [push-image]
     backend_options:
       kubernetes:
         securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
@@ -152,9 +140,6 @@ steps:
   # ============== PROMOTE TO PROD (operator 2026-10-22: no more half-year pile-ups) ==============
   - name: promote-prod
     image: git.pmon.dev/schnappy/ci-tools:latest # ci-deploy in it; its user ci (uid 1000)
-    when:
-      - event: push
-        branch: main
     commands:
       - ci-deploy site production
     depends_on: [update-infra]
