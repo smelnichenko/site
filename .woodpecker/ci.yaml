@@ -89,7 +89,7 @@ steps:
   # this file's own image line (Renovate's playwright group moves the line; a version written into the check stayed
   # behind it - 1.58.2 against v1.65.1, site#85)
   - name: layout
-    image: mcr.microsoft.com/playwright:v1.65.1-noble
+    image: mcr.microsoft.com/playwright:v1.65.2-noble
     depends_on: [install]
     environment:
       CI: 'true'
