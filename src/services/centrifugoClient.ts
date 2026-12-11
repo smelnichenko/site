@@ -1,4 +1,10 @@
-import { Centrifuge, Subscription, type SubscriptionState } from 'centrifuge';
+import {
+  Centrifuge,
+  UnauthorizedError,
+  type PublicationContext,
+  type SubscriptionState,
+  type SubscriptionStateContext,
+} from 'centrifuge';
 import { getAccessToken } from './oidcClient';
 
 // Centrifugo WebSocket endpoint. Path-based on the existing pmon.dev
@@ -19,6 +25,10 @@ async function fetchSubToken(channel: string): Promise<string> {
     },
     body: JSON.stringify({ channel }),
   });
+  if (res.status === 403) {
+    // not a member of the channel: the SDK gives up on this error and retries any other
+    throw new UnauthorizedError(`not allowed for channel ${channel}`);
+  }
   if (!res.ok) {
     throw new Error(`sub-token mint failed: ${res.status}`);
   }
@@ -55,9 +65,18 @@ export function getCentrifugo(): Centrifuge {
   return client;
 }
 
-export interface SubscribeOptions<T> {
-  /** Called for each publication on the channel. */
-  onPublication: (data: T) => void;
+/**
+ * An event as chat and chess publish it (EventEnvelope.java in both): Centrifugo passes the whole envelope on, so a
+ * page reads what happened from `type` and the thing it happened to from `payload`.
+ */
+export interface RealtimeEvent<T = unknown> {
+  type: string;
+  payload: T;
+}
+
+export interface SubscribeOptions<E extends RealtimeEvent> {
+  /** Called for each event published on the channel. */
+  onEvent: (event: E) => void;
   /** Optional: called when the subscription state changes. */
   onState?: (state: SubscriptionState) => void;
 }
@@ -67,9 +86,13 @@ export interface SubscribeOptions<T> {
  * SDK fetches a per-channel sub-token via getToken on subscribe; admin
  * mints it after a membership check.
  *
- * Returns the Subscription so the caller can unsubscribe on cleanup.
+ * Returns the way to leave it, for the caller's cleanup. The SDK keeps the channel's subscription (its position, so a
+ * page that comes back gets what it missed) - and would keep every caller's listeners with it: they are taken off here.
  */
-export function subscribe<T>(channel: string, opts: SubscribeOptions<T>): Subscription {
+export function subscribe<E extends RealtimeEvent>(
+  channel: string,
+  opts: SubscribeOptions<E>,
+): { unsubscribe: () => void } {
   const c = getCentrifugo();
   const existing = c.getSubscription(channel);
   // Reuse if the page already subscribed (e.g. StrictMode double-effect).
@@ -79,10 +102,10 @@ export function subscribe<T>(channel: string, opts: SubscribeOptions<T>): Subscr
       getToken: () => fetchSubToken(channel),
     });
 
-  sub.on('publication', (ctx) => opts.onPublication(ctx.data as T));
-  if (opts.onState) {
-    sub.on('state', (ctx) => opts.onState!(ctx.newState));
-  }
+  const onPublication = (ctx: PublicationContext) => opts.onEvent(ctx.data as E);
+  const onState = (ctx: SubscriptionStateContext) => opts.onState?.(ctx.newState);
+  sub.on('publication', onPublication);
+  sub.on('state', onState);
 
   // SubscriptionState's runtime values are the string literals below; compare
   // on the primitive so we don't pull the enum in as a runtime value.
@@ -90,7 +113,13 @@ export function subscribe<T>(channel: string, opts: SubscribeOptions<T>): Subscr
   if (state !== 'subscribed' && state !== 'subscribing') {
     sub.subscribe();
   }
-  return sub;
+  return {
+    unsubscribe: () => {
+      sub.off('publication', onPublication);
+      sub.off('state', onState);
+      sub.unsubscribe();
+    },
+  };
 }
 
 /** Tear down the Centrifuge client (test cleanup, logout). */

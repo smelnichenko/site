@@ -25,22 +25,41 @@ vi.mock('../../services/keyStore', () => ({
   getIdentityPrivateKey: vi.fn(),
 }));
 
-// Capture the publication handler so tests can push a live message and assert
+// Capture the event handler so tests can push a live event and assert
 // the subscription is torn down on unmount.
 const subscription = { unsubscribe: vi.fn() };
-let lastPublicationHandler: ((msg: ChatMessage) => void) | null = null;
+let lastEventHandler: ((event: unknown) => void) | null = null;
 vi.mock('../../services/centrifugoClient', () => ({
-  subscribe: vi.fn((_channel: string, opts: { onPublication: (msg: ChatMessage) => void }) => {
-    lastPublicationHandler = opts.onPublication;
+  subscribe: vi.fn((_channel: string, opts: { onEvent: (event: unknown) => void }) => {
+    lastEventHandler = opts.onEvent;
     return subscription;
   }),
 }));
+
+/** An event as Centrifugo hands it over: chat's whole envelope (its EventEnvelope.java), absent values as JSON nulls. */
+const envelope = (type: string, payload: unknown) => ({
+  id: '5ee7f49f-8b84-47f2-82a6-11154f57d9b5',
+  type,
+  version: 1,
+  ts: '2026-12-11T18:30:00.123456789Z',
+  service: 'chat',
+  subject: 'room:1',
+  actor: 'uuid-1',
+  payload,
+});
+
+async function arrives(type: string, payload: unknown) {
+  await act(async () => {
+    lastEventHandler?.(envelope(type, payload));
+    // the handler decrypts asynchronously before calling setState
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
 
 const api = await import('../../services/api');
 const crypto = await import('../../services/crypto');
 const keyStoreModule = await import('../../services/keyStore');
 const centrifugoClient = await import('../../services/centrifugoClient');
-type ChatMessage = Awaited<ReturnType<typeof api.fetchChatMessages>>[number];
 
 const baseChannel = {
   id: 1,
@@ -95,7 +114,7 @@ beforeEach(() => {
   vi.mocked(keyStoreModule.getIdentityPrivateKey).mockReturnValue(null);
   vi.mocked(centrifugoClient.subscribe).mockClear();
   subscription.unsubscribe.mockClear();
-  lastPublicationHandler = null;
+  lastEventHandler = null;
   localStorage.setItem('email', 'me@test.com');
 });
 
@@ -356,40 +375,136 @@ describe('MessageArea', () => {
       expect(centrifugoClient.subscribe).toHaveBeenCalledWith(
         'chat:room:1',
         expect.objectContaining({
-          onPublication: expect.any(Function) as (msg: ChatMessage) => void,
+          onEvent: expect.any(Function) as (event: unknown) => void,
         }),
       );
     });
   });
 
-  it('appends a live publication to the message list', async () => {
+  it('appends a live message to the message list', async () => {
     vi.mocked(api.fetchChatMessages).mockResolvedValue([]);
     render(<MessageArea channel={baseChannel} />);
     await waitFor(() => expect(centrifugoClient.subscribe).toHaveBeenCalled());
 
-    await act(async () => {
-      lastPublicationHandler?.(makeMsg('live-1', 'alice@test.com', 'Realtime hello'));
-      // The publication handler decrypts asynchronously before calling setState,
-      // so yield a microtask to let `act` drain that update before we assert.
-      await Promise.resolve();
-    });
+    await arrives(
+      'message.sent',
+      makeMsg('live-1', 'alice@test.com', 'Realtime hello', '2026-12-11T18:30:00.123456789Z'),
+    );
 
     expect(screen.getByText('Realtime hello')).toBeInTheDocument();
+    expect(screen.getByText('alice@test.com')).toBeInTheDocument();
+    expect(screen.queryByText(/Invalid Date|1970/)).not.toBeInTheDocument();
   });
 
-  it('ignores duplicate publications already in the list', async () => {
+  it('ignores a live message already in the list', async () => {
     vi.mocked(api.fetchChatMessages).mockResolvedValue([
       makeMsg('dup', 'alice@test.com', 'Only once'),
     ]);
     render(<MessageArea channel={baseChannel} />);
     expect(await screen.findByText('Only once')).toBeInTheDocument();
 
-    await act(async () => {
-      lastPublicationHandler?.(makeMsg('dup', 'alice@test.com', 'Only once'));
-      await Promise.resolve();
-    });
+    await arrives('message.sent', makeMsg('dup', 'alice@test.com', 'Only once'));
 
     expect(screen.getAllByText('Only once')).toHaveLength(1);
+  });
+
+  it('shows a message sent here once, its live event first', async () => {
+    vi.mocked(api.fetchChatMessages).mockResolvedValue([]);
+    const sent = makeMsg('mine', 'me@test.com', 'Sent by me');
+    let answer: (msg: typeof sent) => void = () => {};
+    vi.mocked(api.sendChatMessage).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const user = userEvent.setup();
+    render(<MessageArea channel={baseChannel} />);
+    await waitFor(() => expect(centrifugoClient.subscribe).toHaveBeenCalled());
+
+    const box = screen.getByPlaceholderText('Message #general');
+    await user.type(box, 'Sent by me');
+    await user.click(screen.getByText('Send'));
+    await arrives('message.sent', sent);
+    act(() => answer(sent));
+
+    await waitFor(() => expect(box).toHaveValue(''));
+    expect(screen.getAllByText('Sent by me')).toHaveLength(1);
+  });
+
+  it("takes a live edit into its message, the event's id and new text alone", async () => {
+    vi.mocked(api.fetchChatMessages).mockResolvedValue([
+      makeMsg('m-1', 'alice@test.com', 'First text'),
+      makeMsg('m-2', 'bob@test.com', 'Another message'),
+    ]);
+    render(<MessageArea channel={baseChannel} />);
+    expect(await screen.findByText('First text')).toBeInTheDocument();
+
+    await arrives('message.edited', { messageId: 'm-1', editedContent: 'Better text' });
+
+    expect(screen.getByText('Better text')).toBeInTheDocument();
+    expect(screen.queryByText('First text')).not.toBeInTheDocument();
+    expect(screen.getByText('Another message')).toBeInTheDocument();
+    expect(screen.getAllByText(/@test\.com/)).toHaveLength(2);
+  });
+
+  it('leaves the list alone on an event it does not know', async () => {
+    vi.mocked(api.fetchChatMessages).mockResolvedValue([makeMsg('1', 'alice@test.com', 'Stays')]);
+    render(<MessageArea channel={baseChannel} />);
+    expect(await screen.findByText('Stays')).toBeInTheDocument();
+
+    await arrives('message.pinned', { messageId: '1', editedContent: 'Not an edit' });
+
+    expect(screen.getByText('Stays')).toBeInTheDocument();
+    expect(screen.getAllByText(/@test\.com/)).toHaveLength(1);
+  });
+
+  describe('an encrypted channel whose key was rotated', () => {
+    const oldKey = { version: 1 } as unknown as CryptoKey;
+    const newKey = { version: 2 } as unknown as CryptoKey;
+    const rotated = { ...baseChannel, encrypted: true, currentKeyVersion: 2 };
+
+    beforeEach(() => {
+      vi.mocked(keyStoreModule.getLatestChannelKey).mockReturnValue(newKey);
+      vi.mocked(keyStoreModule.getChannelKey).mockImplementation(
+        (_channel, version) => ({ 1: oldKey, 2: newKey })[version] ?? null,
+      );
+      // "v2:text" opens with the second key alone, as AES-GCM has it: a wrong key fails
+      vi.mocked(crypto.decryptMessage).mockImplementation((text, key) => {
+        const version = key === newKey ? 'v2:' : 'v1:';
+        return text.startsWith(version)
+          ? Promise.resolve(text.slice(3))
+          : Promise.reject(new Error('wrong key'));
+      });
+      vi.mocked(api.fetchChatMessages).mockResolvedValue([
+        { ...makeMsg('m-1', 'alice@test.com', 'v1:Old text'), keyVersion: 1 },
+      ]);
+    });
+
+    it.each([
+      ['the new key', 'v2:Edited text', 'Edited text'],
+      ['the old one, its sender not yet told', 'v1:Edited text', 'Edited text'],
+      ['a key never given here', 'v3:Edited text', '[Unable to decrypt]'],
+    ])('reads a live edit encrypted with %s', async (_key, editedContent, shown) => {
+      render(<MessageArea channel={rotated} />);
+      expect(await screen.findByText('Old text')).toBeInTheDocument();
+
+      await arrives('message.edited', { messageId: 'm-1', editedContent });
+
+      expect(screen.getByText(shown)).toBeInTheDocument();
+      expect(screen.queryByText('Old text')).not.toBeInTheDocument();
+    });
+
+    it('reads an old message edited since the rotation from the API', async () => {
+      vi.mocked(api.fetchChatMessages).mockResolvedValue([
+        {
+          ...makeMsg('m-1', 'alice@test.com', 'v1:Old text'),
+          keyVersion: 1,
+          editedContent: 'v2:Edited text',
+        },
+      ]);
+      render(<MessageArea channel={rotated} />);
+      expect(await screen.findByText('Edited text')).toBeInTheDocument();
+    });
   });
 
   it('unsubscribes on unmount', async () => {

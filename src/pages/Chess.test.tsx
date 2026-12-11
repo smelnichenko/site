@@ -47,16 +47,32 @@ vi.mock('../services/api', () => ({
   fetchChessHistory: vi.fn(),
 }));
 
-// Capture the realtime publication handler so tests can deliver an opponent
+// Capture the realtime event handler so tests can deliver an opponent's
 // update and assert the subscription is torn down on cleanup.
 const subscription = { unsubscribe: vi.fn() };
-let lastPublicationHandler: ((game: ChessGameDto) => void) | null = null;
+let lastEventHandler: ((event: unknown) => void) | null = null;
 vi.mock('../services/centrifugoClient', () => ({
-  subscribe: vi.fn((_channel: string, opts: { onPublication: (game: ChessGameDto) => void }) => {
-    lastPublicationHandler = opts.onPublication;
+  subscribe: vi.fn((_channel: string, opts: { onEvent: (event: unknown) => void }) => {
+    lastEventHandler = opts.onEvent;
     return subscription;
   }),
 }));
+
+/** An event arrives as Centrifugo hands it over: chess's whole envelope (its EventEnvelope.java), the game its payload. */
+function arrives(type: string, game: ChessGameDto) {
+  act(() => {
+    lastEventHandler?.({
+      id: '5ee7f49f-8b84-47f2-82a6-11154f57d9b5',
+      type,
+      version: 1,
+      ts: '2026-12-11T18:30:00.123456789Z',
+      service: 'chess',
+      subject: `game:${game.gameUuid}`,
+      actor: 'uuid-2',
+      payload: game,
+    });
+  });
+}
 
 const api = await import('../services/api');
 const centrifugoClient = await import('../services/centrifugoClient');
@@ -67,7 +83,7 @@ beforeEach(() => {
   vi.mocked(api.fetchActiveChessGames).mockResolvedValue([]);
   vi.mocked(api.fetchOpenChessGames).mockResolvedValue([]);
   subscription.unsubscribe.mockClear();
-  lastPublicationHandler = null;
+  lastEventHandler = null;
 });
 
 // Must import after mocks
@@ -297,30 +313,50 @@ describe('Chess', () => {
       await enterOpponentsTurnGame();
       const [channel, opts] = vi.mocked(centrifugoClient.subscribe).mock.calls[0];
       expect(channel).toBe('chess:game:pvp-uuid');
-      expect(opts.onPublication).toBeTypeOf('function');
+      expect(opts.onEvent).toBeTypeOf('function');
     });
 
-    it('updates the board from a live opponent publication', async () => {
-      await enterOpponentsTurnGame();
-      const movedGame = {
-        ...opponentsTurnGame,
-        fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
-        moveCount: 1,
-        lastMove: 'e2e4',
-      };
+    const AFTER_E4 = /^rnbqkbnr\/pppppppp\/8\/8\/4P3\/8\/PPPP1PPP\/RNBQKBNR/;
+    const movedGame = {
+      ...opponentsTurnGame,
+      fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+      moveCount: 1,
+      lastMove: 'e2e4',
+    };
 
-      act(() => {
-        lastPublicationHandler?.(movedGame);
-      });
+    it("moves the board on the opponent's live move", async () => {
+      await enterOpponentsTurnGame();
+
+      arrives('move.made', movedGame);
 
       // ChessBoard loads the FEN into chess.js and renders the normalized
       // position; assert the piece placement reflects the opponent's e4.
-      await waitFor(() => {
-        const board = screen.getByTestId('chessboard');
-        expect(board.dataset.position).toMatch(
-          /^rnbqkbnr\/pppppppp\/8\/8\/4P3\/8\/PPPP1PPP\/RNBQKBNR/,
-        );
+      expect(screen.getByTestId('chessboard').dataset.position).toMatch(AFTER_E4);
+    });
+
+    it.each([
+      ['a game older than the board', opponentsTurnGame],
+      ["another game's move", { ...movedGame, gameUuid: 'other-uuid', moveCount: 9 }],
+    ])('keeps its board on %s', async (_what, game) => {
+      await enterOpponentsTurnGame();
+      arrives('move.made', movedGame);
+
+      arrives('move.made', { ...game, fen: opponentsTurnGame.fen });
+
+      expect(screen.getByTestId('chessboard').dataset.position).toMatch(AFTER_E4);
+    });
+
+    it("ends the game on the opponent's live resignation, no move made", async () => {
+      await enterOpponentsTurnGame();
+
+      arrives('game.resigned', {
+        ...opponentsTurnGame,
+        status: 'FINISHED',
+        result: 'BLACK_WINS',
+        resultReason: 'RESIGNATION',
       });
+
+      expect(screen.getAllByText(/resignation/i).length).toBeGreaterThan(0);
     });
 
     it('unsubscribes when leaving the game', async () => {
