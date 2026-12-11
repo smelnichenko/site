@@ -260,6 +260,8 @@ describe('centrifugoClient', () => {
     it.each([
       [403, 'not allowed for channel chat:room:1', true],
       [503, 'sub-token mint failed: 503', false],
+      // a login token that ran out: retried, by then with the renewed one
+      [401, 'sub-token mint failed: 401', false],
     ])('a refused token (%i): %s - given up on: %s', async (status, message, givenUp) => {
       vi.mocked(oidcClient.getAccessToken).mockResolvedValue('kc-token');
       vi.mocked(globalThis.fetch).mockResolvedValue(new Response('nope', { status }));

@@ -40,6 +40,23 @@ async function decryptEdit(channelId: number, text: string, newestKey: number): 
   return UNREADABLE;
 }
 
+/**
+ * The API's messages, and the live ones of this channel it does not hold yet: chat stores a message after it publishes
+ * it, so a poll in between would take a message off the page again until the next one.
+ */
+function withUnsaved(
+  fetched: ChatMessage[],
+  shown: ChatMessage[],
+  channelId: number,
+): ChatMessage[] {
+  const known = new Set(fetched.map((m) => m.messageId));
+  const newest = Math.max(0, ...fetched.map((m) => Date.parse(m.createdAt)));
+  const unsaved = shown.filter(
+    (m) => m.channelId === channelId && !known.has(m.messageId) && Date.parse(m.createdAt) > newest,
+  );
+  return unsaved.length ? [...fetched, ...unsaved] : fetched;
+}
+
 function mergeMessage(prev: ChatMessage[], incoming: ChatMessage): ChatMessage[] {
   return prev.some((m) => m.messageId === incoming.messageId) ? prev : [...prev, incoming];
 }
@@ -170,11 +187,12 @@ function MessageArea({ channel }: Readonly<MessageAreaProps>) {
     async function loadMessages() {
       try {
         const msgs = await fetchChatMessages(channel.id, 50, controller.signal);
-        if (!cancelled) {
-          const decrypted = await decryptMessages(msgs);
-          setMessages(decrypted);
-          markChannelRead(channel.id).catch(() => {});
-        }
+        if (cancelled) return;
+        const decrypted = await decryptMessages(msgs);
+        // the page may have moved to another channel meanwhile (it is the same MessageArea)
+        if (cancelled) return;
+        setMessages((prev) => withUnsaved(decrypted, prev, channel.id));
+        markChannelRead(channel.id).catch(() => {});
       } catch {
         // Ignore aborted requests
       }

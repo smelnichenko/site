@@ -447,6 +447,107 @@ describe('MessageArea', () => {
     expect(screen.getAllByText(/@test\.com/)).toHaveLength(2);
   });
 
+  it('keeps a live message through a poll that does not hold it yet, once it does: once', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const first = makeMsg('m-1', 'alice@test.com', 'Stored', '2026-12-11T18:00:00Z');
+      const live = makeMsg('m-2', 'bob@test.com', 'Not stored yet', '2026-12-11T18:30:00.5Z');
+      vi.mocked(api.fetchChatMessages).mockResolvedValue([first]);
+      render(<MessageArea channel={baseChannel} />);
+      expect(await screen.findByText('Stored')).toBeInTheDocument();
+      await arrives('message.sent', live);
+
+      await act(async () => {
+        vi.advanceTimersByTime(30000);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(api.fetchChatMessages).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Not stored yet')).toBeInTheDocument();
+
+      vi.mocked(api.fetchChatMessages).mockResolvedValue([first, live]);
+      await act(async () => {
+        vi.advanceTimersByTime(30000);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(api.fetchChatMessages).toHaveBeenCalledTimes(3);
+      expect(screen.getAllByText('Not stored yet')).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops a message the poll no longer holds that is older than the poll's newest", async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const gone = makeMsg('m-1', 'alice@test.com', 'Gone', '2026-12-11T18:00:00Z');
+      const later = makeMsg('m-2', 'bob@test.com', 'Later', '2026-12-11T18:30:00Z');
+      vi.mocked(api.fetchChatMessages).mockResolvedValue([gone, later]);
+      render(<MessageArea channel={baseChannel} />);
+      expect(await screen.findByText('Gone')).toBeInTheDocument();
+
+      vi.mocked(api.fetchChatMessages).mockResolvedValue([later]);
+      await act(async () => {
+        vi.advanceTimersByTime(30000);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(screen.queryByText('Gone')).not.toBeInTheDocument();
+      expect(screen.getByText('Later')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lets neither a late event nor a live message of the channel it left into the next', async () => {
+    vi.mocked(api.fetchChatMessages).mockResolvedValue([]);
+    const { rerender } = render(<MessageArea channel={baseChannel} />);
+    await waitFor(() => expect(centrifugoClient.subscribe).toHaveBeenCalled());
+    await arrives('message.sent', makeMsg('m-1', 'alice@test.com', 'Said in general'));
+    const oldChannels = lastEventHandler;
+
+    const next = { ...baseChannel, id: 2, uuid: 'ch-2', name: 'random' };
+    rerender(<MessageArea channel={next} />);
+    await waitFor(() => expect(centrifugoClient.subscribe).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(api.fetchChatMessages).toHaveBeenLastCalledWith(2, 50, expect.anything()),
+    );
+    await act(async () => {
+      oldChannels?.(envelope('message.sent', makeMsg('m-9', 'alice@test.com', 'Late in general')));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.queryByText('Late in general')).not.toBeInTheDocument();
+    expect(screen.queryByText('Said in general')).not.toBeInTheDocument();
+  });
+
+  it('keeps a slow load of the channel it left out of the next, decrypted or not', async () => {
+    const key = {} as CryptoKey;
+    vi.mocked(keyStoreModule.getLatestChannelKey).mockReturnValue(key);
+    vi.mocked(keyStoreModule.getChannelKey).mockReturnValue(key);
+    let decrypted: (text: string) => void = () => {};
+    vi.mocked(crypto.decryptMessage).mockReturnValue(
+      new Promise((resolve) => {
+        decrypted = resolve;
+      }),
+    );
+    vi.mocked(api.fetchChatMessages).mockImplementation((id) =>
+      Promise.resolve(id === 1 ? [makeMsg('m-1', 'alice@test.com', 'sealed')] : []),
+    );
+    const secret = { ...baseChannel, encrypted: true, currentKeyVersion: 1 };
+    const { rerender } = render(<MessageArea channel={secret} />);
+    await waitFor(() => expect(crypto.decryptMessage).toHaveBeenCalled());
+
+    rerender(<MessageArea channel={{ ...baseChannel, id: 2, name: 'random' }} />);
+    await waitFor(() =>
+      expect(api.fetchChatMessages).toHaveBeenLastCalledWith(2, 50, expect.anything()),
+    );
+    await act(async () => {
+      decrypted('Late from the secret channel');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.queryByText('Late from the secret channel')).not.toBeInTheDocument();
+  });
+
   it('leaves the list alone on an event it does not know', async () => {
     vi.mocked(api.fetchChatMessages).mockResolvedValue([makeMsg('1', 'alice@test.com', 'Stays')]);
     render(<MessageArea channel={baseChannel} />);
@@ -492,6 +593,32 @@ describe('MessageArea', () => {
 
       expect(screen.getByText(shown)).toBeInTheDocument();
       expect(screen.queryByText('Old text')).not.toBeInTheDocument();
+    });
+
+    it('reads a live edit made with a key rotated in while the page is open', async () => {
+      const newerKey = { version: 3 } as unknown as CryptoKey;
+      vi.mocked(keyStoreModule.getChannelKey).mockImplementation(
+        (_channel, version) => ({ 1: oldKey, 2: newKey, 3: newerKey })[version] ?? null,
+      );
+      const prefixes = new Map([
+        [oldKey, 'v1:'],
+        [newKey, 'v2:'],
+        [newerKey, 'v3:'],
+      ]);
+      vi.mocked(crypto.decryptMessage).mockImplementation((text, key) => {
+        const version = prefixes.get(key) ?? 'none';
+        return text.startsWith(version)
+          ? Promise.resolve(text.slice(3))
+          : Promise.reject(new Error('wrong key'));
+      });
+      const { rerender } = render(<MessageArea channel={rotated} />);
+      expect(await screen.findByText('Old text')).toBeInTheDocument();
+
+      rerender(<MessageArea channel={{ ...rotated, currentKeyVersion: 3 }} />);
+      await waitFor(() => expect(centrifugoClient.subscribe).toHaveBeenCalledTimes(2));
+      await arrives('message.edited', { messageId: 'm-1', editedContent: 'v3:Edited text' });
+
+      expect(screen.getByText('Edited text')).toBeInTheDocument();
     });
 
     it('reads an old message edited since the rotation from the API', async () => {
