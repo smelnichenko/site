@@ -25,19 +25,18 @@ const UNREADABLE = '[Unable to decrypt]';
 
 /**
  * An edit is encrypted with the channel key current when it was made, which nothing names (the message's keyVersion is
- * its first text's): the newest key first, then each older one. A wrong key fails, it never yields other text.
+ * its first text's): every key held, up to the newest, is tried. Only the right one opens it - a wrong key fails, it
+ * never yields other text - so the order does not matter.
  */
 async function decryptEdit(channelId: number, text: string, newestKey: number): Promise<string> {
-  for (let version = newestKey; version >= 0; version--) {
-    const key = keyStore.getChannelKey(channelId, version);
-    if (!key) continue;
-    try {
-      return await decryptMessage(text, key);
-    } catch {
-      // encrypted with an older key
-    }
+  const keys = Array.from({ length: newestKey + 1 }, (_, version) =>
+    keyStore.getChannelKey(channelId, version),
+  ).filter((key) => key !== null);
+  try {
+    return await Promise.any(keys.map((key) => decryptMessage(text, key)));
+  } catch {
+    return UNREADABLE;
   }
-  return UNREADABLE;
 }
 
 /**
