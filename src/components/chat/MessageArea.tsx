@@ -16,6 +16,46 @@ import { encryptMessage, decryptMessage, unwrapChannelKey } from '../../services
 import * as keyStore from '../../services/keyStore';
 import { subscribe } from '../../services/centrifugoClient';
 
+/** chat's events (ChatService.java): a message sent, whole; an edit, the message's id and its new text alone. */
+type ChatEvent =
+  | { type: 'message.sent'; payload: ChatMessage }
+  | { type: 'message.edited'; payload: { messageId: string; editedContent: string } };
+
+const UNREADABLE = '[Unable to decrypt]';
+
+/**
+ * An edit is encrypted with the channel key current when it was made, which nothing names (the message's keyVersion is
+ * its first text's): every key held, up to the newest, is tried. Only the right one opens it - a wrong key fails, it
+ * never yields other text - so the order does not matter.
+ */
+async function decryptEdit(channelId: number, text: string, newestKey: number): Promise<string> {
+  const keys = Array.from({ length: newestKey + 1 }, (_, version) =>
+    keyStore.getChannelKey(channelId, version),
+  ).filter((key) => key !== null);
+  try {
+    return await Promise.any(keys.map((key) => decryptMessage(text, key)));
+  } catch {
+    return UNREADABLE;
+  }
+}
+
+/**
+ * The API's messages, and the live ones of this channel it does not hold yet: chat stores a message after it publishes
+ * it, so a poll in between would take a message off the page again until the next one.
+ */
+function withUnsaved(
+  fetched: ChatMessage[],
+  shown: ChatMessage[],
+  channelId: number,
+): ChatMessage[] {
+  const known = new Set(fetched.map((m) => m.messageId));
+  const newest = Math.max(0, ...fetched.map((m) => Date.parse(m.createdAt)));
+  const unsaved = shown.filter(
+    (m) => m.channelId === channelId && !known.has(m.messageId) && Date.parse(m.createdAt) > newest,
+  );
+  return unsaved.length ? [...fetched, ...unsaved] : fetched;
+}
+
 function mergeMessage(prev: ChatMessage[], incoming: ChatMessage): ChatMessage[] {
   return prev.some((m) => m.messageId === incoming.messageId) ? prev : [...prev, incoming];
 }
@@ -119,15 +159,19 @@ function MessageArea({ channel }: Readonly<MessageAreaProps>) {
           try {
             const version = msg.keyVersion ?? channel.currentKeyVersion;
             const key = keyStore.getChannelKey(channel.id, version);
-            if (!key) return { ...msg, content: '[Unable to decrypt]' };
+            if (!key) return { ...msg, content: UNREADABLE };
             const plaintext = await decryptMessage(msg.content, key);
             const decrypted: ChatMessage = { ...msg, content: plaintext };
             if (msg.editedContent) {
-              decrypted.editedContent = await decryptMessage(msg.editedContent, key);
+              decrypted.editedContent = await decryptEdit(
+                channel.id,
+                msg.editedContent,
+                channel.currentKeyVersion,
+              );
             }
             return decrypted;
           } catch {
-            return { ...msg, content: '[Unable to decrypt]' };
+            return { ...msg, content: UNREADABLE };
           }
         }),
       );
@@ -142,31 +186,46 @@ function MessageArea({ channel }: Readonly<MessageAreaProps>) {
     async function loadMessages() {
       try {
         const msgs = await fetchChatMessages(channel.id, 50, controller.signal);
-        if (!cancelled) {
-          const decrypted = await decryptMessages(msgs);
-          setMessages(decrypted);
-          markChannelRead(channel.id).catch(() => {});
-        }
+        if (cancelled) return;
+        const decrypted = await decryptMessages(msgs);
+        // the page may have moved to another channel meanwhile (it is the same MessageArea)
+        if (cancelled) return;
+        setMessages((prev) => withUnsaved(decrypted, prev, channel.id));
+        markChannelRead(channel.id).catch(() => {});
       } catch {
         // Ignore aborted requests
       }
     }
 
     if (keyLoaded || !isEncrypted) {
-      // Initial REST fetch + subscribe to live publications. Backend
-      // publishes the same ChatMessage shape on `chat:room:<id>` as
-      // /api returns, so the sub handler can splice into local state.
+      // Initial REST fetch + subscribe to the channel's live events, whose
+      // messages are the ChatMessage /api returns: they splice into local state.
       // loadMessages handles its own errors internally, so it never rejects.
       void loadMessages();
 
-      const handlePublication = async (msg: ChatMessage) => {
-        if (cancelled) return;
-        const [decrypted] = await decryptMessages([msg]);
-        setMessages((prev) => mergeMessage(prev, decrypted));
-        markChannelRead(channel.id).catch(() => {});
+      const handleEvent = async (event: ChatEvent) => {
+        switch (event.type) {
+          case 'message.sent': {
+            const [decrypted] = await decryptMessages([event.payload]);
+            if (cancelled) return;
+            setMessages((prev) => mergeMessage(prev, decrypted));
+            markChannelRead(channel.id).catch(() => {});
+            return;
+          }
+          case 'message.edited': {
+            const { messageId, editedContent } = event.payload;
+            const text = isEncrypted
+              ? await decryptEdit(channel.id, editedContent, channel.currentKeyVersion)
+              : editedContent;
+            if (cancelled) return;
+            setMessages((prev) =>
+              prev.map((m) => (m.messageId === messageId ? { ...m, editedContent: text } : m)),
+            );
+          }
+        }
       };
-      const sub = subscribe<ChatMessage>(`chat:room:${channel.id}`, {
-        onPublication: (msg) => void handlePublication(msg),
+      const sub = subscribe<ChatEvent>(`chat:room:${channel.id}`, {
+        onEvent: (event) => void handleEvent(event),
       });
 
       // Fallback poll kept while we soak the subscription path; drop
@@ -185,7 +244,7 @@ function MessageArea({ channel }: Readonly<MessageAreaProps>) {
     return () => {
       cancelled = true;
     };
-  }, [channel.id, keyLoaded, isEncrypted, decryptMessages]);
+  }, [channel.id, channel.currentKeyVersion, keyLoaded, isEncrypted, decryptMessages]);
 
   useEffect(() => {
     if (shouldScrollRef.current) {
@@ -232,8 +291,8 @@ function MessageArea({ channel }: Readonly<MessageAreaProps>) {
         keyVersion = channel.currentKeyVersion;
       }
       const newMsg = await sendChatMessage(channel.id, msgContent, undefined, keyVersion);
-      // Show plaintext locally
-      setMessages((prev) => [...prev, { ...newMsg, content }]);
+      // Show plaintext locally - unless its live event was here first
+      setMessages((prev) => mergeMessage(prev, { ...newMsg, content }));
       setInput('');
       shouldScrollRef.current = true;
     } catch {

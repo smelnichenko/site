@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { UnauthorizedError } from 'centrifuge';
 import * as oidcClient from './oidcClient';
 
 vi.mock('./oidcClient', () => ({
@@ -10,8 +11,11 @@ type Handler = (ctx: unknown) => void;
 interface MockSubscription {
   state: string;
   getToken?: () => Promise<string>;
-  handlers: Record<string, Handler>;
+  /** every listener on it, as the SDK's emitter keeps them: adding one does not replace another */
+  listeners: Record<string, Handler[]>;
+  emit: (event: string, ctx: unknown) => void;
   on: Mock<(event: string, handler: Handler) => MockSubscription>;
+  off: Mock<(event: string, handler: Handler) => MockSubscription>;
   subscribe: Mock<() => void>;
   unsubscribe: Mock<() => void>;
 }
@@ -37,13 +41,18 @@ let currentClient: MockCentrifuge | null = null;
 let currentSubscription: MockSubscription | null = null;
 
 function makeSubscription(opts?: { getToken?: () => Promise<string> }): MockSubscription {
-  const handlers: Record<string, Handler> = {};
+  const listeners: Record<string, Handler[]> = {};
   const sub: MockSubscription = {
     state: 'unsubscribed',
     getToken: opts?.getToken,
-    handlers,
+    listeners,
+    emit: (event, ctx) => listeners[event]?.forEach((handler) => handler(ctx)),
     on: vi.fn((event: string, handler: Handler) => {
-      handlers[event] = handler;
+      listeners[event] = [...(listeners[event] ?? []), handler];
+      return sub;
+    }),
+    off: vi.fn((event: string, handler: Handler) => {
+      listeners[event] = (listeners[event] ?? []).filter((h) => h !== handler);
       return sub;
     }),
     subscribe: vi.fn(() => {
@@ -82,7 +91,8 @@ function makeCentrifuge(opts: { getToken: () => Promise<string> }): MockCentrifu
   return client;
 }
 
-vi.mock('centrifuge', () => ({
+vi.mock('centrifuge', async (importOriginal) => ({
+  UnauthorizedError: (await importOriginal<typeof import('centrifuge')>()).UnauthorizedError,
   // The SDK is used with `new Centrifuge(...)`; a function returning an object
   // satisfies that call form.
   Centrifuge: function Centrifuge(_url: string, opts: { getToken: () => Promise<string> }) {
@@ -157,47 +167,62 @@ describe('centrifugoClient', () => {
 
   describe('subscribe', () => {
     it('creates a subscription and subscribes when not already active', () => {
-      const onPublication = vi.fn();
-      const sub = subscribe('chat:room:1', { onPublication });
+      subscribe('chat:room:1', { onEvent: vi.fn() });
       expect(lastClient().newSubscription).toHaveBeenCalledWith('chat:room:1', expect.any(Object));
-      expect(sub.subscribe).toHaveBeenCalled();
+      expect(lastSubscription().subscribe).toHaveBeenCalled();
     });
 
-    it('dispatches publication data to onPublication', () => {
-      const onPublication = vi.fn();
-      subscribe<{ value: number }>('chat:room:1', { onPublication });
-      lastSubscription().handlers.publication({ data: { value: 42 } });
-      expect(onPublication).toHaveBeenCalledWith({ value: 42 });
+    it('hands on the event published, its envelope whole', () => {
+      const onEvent = vi.fn();
+      subscribe('chat:room:1', { onEvent });
+      const event = { id: 'e-1', type: 'message.sent', version: 1, payload: { value: 42 } };
+      lastSubscription().emit('publication', { data: event });
+      expect(onEvent).toHaveBeenCalledExactlyOnceWith(event);
+    });
+
+    it('a page that left and came back gets each event once', () => {
+      const before = vi.fn();
+      subscribe('chat:room:1', { onEvent: before }).unsubscribe();
+      const sub = lastSubscription();
+      expect(sub.state).toBe('unsubscribed');
+
+      const after = vi.fn();
+      const onState = vi.fn();
+      subscribe('chat:room:1', { onEvent: after, onState });
+      expect(lastSubscription()).toBe(sub);
+      sub.emit('publication', { data: { type: 'message.sent', payload: {} } });
+      expect(before).not.toHaveBeenCalled();
+      expect(after).toHaveBeenCalledOnce();
+      expect(sub.listeners.state).toHaveLength(1);
     });
 
     it('forwards state changes to onState when provided', () => {
       const onState = vi.fn();
-      subscribe('chat:room:1', { onPublication: vi.fn(), onState });
-      lastSubscription().handlers.state({ newState: 'subscribed' });
+      subscribe('chat:room:1', { onEvent: vi.fn(), onState });
+      lastSubscription().emit('state', { newState: 'subscribed' });
       expect(onState).toHaveBeenCalledWith('subscribed');
     });
 
-    it('does not register a state listener when onState is omitted', () => {
-      subscribe('chat:room:1', { onPublication: vi.fn() });
-      const events = lastSubscription().on.mock.calls.map((c) => c[0]);
-      expect(events).not.toContain('state');
+    it('a state change nobody asked for passes unnoticed', () => {
+      subscribe('chat:room:1', { onEvent: vi.fn() });
+      expect(() => lastSubscription().emit('state', { newState: 'subscribed' })).not.toThrow();
     });
 
     it('reuses an existing subscription instead of recreating it', () => {
-      subscribe('chat:room:1', { onPublication: vi.fn() });
+      subscribe('chat:room:1', { onEvent: vi.fn() });
       const created = lastClient().newSubscription.mock.calls.length;
       // Mark as already subscribed so subscribe() is not called again.
       lastSubscription().state = 'subscribed';
-      subscribe('chat:room:1', { onPublication: vi.fn() });
+      subscribe('chat:room:1', { onEvent: vi.fn() });
       expect(lastClient().newSubscription.mock.calls).toHaveLength(created);
     });
 
     it('does not call subscribe again when already subscribing', () => {
-      subscribe('chat:room:1', { onPublication: vi.fn() });
+      subscribe('chat:room:1', { onEvent: vi.fn() });
       const sub = lastSubscription();
       sub.subscribe.mockClear();
       sub.state = 'subscribing';
-      subscribe('chat:room:1', { onPublication: vi.fn() });
+      subscribe('chat:room:1', { onEvent: vi.fn() });
       expect(sub.subscribe).not.toHaveBeenCalled();
     });
 
@@ -206,7 +231,7 @@ describe('centrifugoClient', () => {
       vi.mocked(globalThis.fetch).mockResolvedValue(
         new Response(JSON.stringify({ token: 'sub-token', expires_in: 60 }), { status: 200 }),
       );
-      subscribe('chat:room:1', { onPublication: vi.fn() });
+      subscribe('chat:room:1', { onEvent: vi.fn() });
 
       const token = await lastSubscription().getToken?.();
       expect(token).toBe('sub-token');
@@ -222,7 +247,7 @@ describe('centrifugoClient', () => {
       vi.mocked(globalThis.fetch).mockResolvedValue(
         new Response(JSON.stringify({ token: 'sub-token', expires_in: 60 }), { status: 200 }),
       );
-      subscribe('chat:room:1', { onPublication: vi.fn() });
+      subscribe('chat:room:1', { onEvent: vi.fn() });
 
       await lastSubscription().getToken?.();
       const headers = vi.mocked(globalThis.fetch).mock.calls[0][1]?.headers as Record<
@@ -232,12 +257,22 @@ describe('centrifugoClient', () => {
       expect(headers.Authorization).toBeUndefined();
     });
 
-    it('throws when sub-token mint fails', async () => {
+    it.each([
+      [403, 'not allowed for channel chat:room:1', true],
+      [503, 'sub-token mint failed: 503', false],
+      // a login token that ran out: retried, by then with the renewed one
+      [401, 'sub-token mint failed: 401', false],
+    ])('a refused token (%i): %s - given up on: %s', async (status, message, givenUp) => {
       vi.mocked(oidcClient.getAccessToken).mockResolvedValue('kc-token');
-      vi.mocked(globalThis.fetch).mockResolvedValue(new Response('nope', { status: 403 }));
-      subscribe('chat:room:1', { onPublication: vi.fn() });
+      vi.mocked(globalThis.fetch).mockResolvedValue(new Response('nope', { status }));
+      subscribe('chat:room:1', { onEvent: vi.fn() });
 
-      await expect(lastSubscription().getToken?.()).rejects.toThrow('sub-token mint failed: 403');
+      const refusal: unknown = await lastSubscription()
+        .getToken?.()
+        .catch((e: unknown) => e);
+      expect(refusal).toHaveProperty('message', message);
+      // the SDK retries every error but this one
+      expect(refusal instanceof UnauthorizedError).toBe(givenUp);
     });
   });
 

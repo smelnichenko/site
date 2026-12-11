@@ -11,7 +11,7 @@ import {
   type ChessGameDto,
 } from '../services/api';
 import { useStockfish } from '../hooks/useStockfish';
-import { subscribe } from '../services/centrifugoClient';
+import { subscribe, type RealtimeEvent } from '../services/centrifugoClient';
 import ChessBoard from '../components/chess/ChessBoard';
 import GameLobby from '../components/chess/GameLobby';
 import MoveHistory from '../components/chess/MoveHistory';
@@ -42,8 +42,14 @@ export default function Chess() {
       (currentGame.fen.includes(' b ') && uuid === currentGame.blackPlayerUuid);
     if (isMyTurn) return;
 
-    const sub = subscribe<ChessGameDto>(`chess:game:${currentGame.gameUuid}`, {
-      onPublication: (game) => setCurrentGame(game),
+    const sub = subscribe<RealtimeEvent<ChessGameDto>>(`chess:game:${currentGame.gameUuid}`, {
+      // every chess event carries the game as it stood then; one missed and sent again may be older than the board
+      onEvent: ({ payload }) =>
+        setCurrentGame((game) =>
+          game?.gameUuid === payload.gameUuid && payload.moveCount >= game.moveCount
+            ? payload
+            : game,
+        ),
     });
 
     // Fallback poll — slow cadence; primary path is the subscription.
