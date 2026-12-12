@@ -128,13 +128,26 @@ function MessageArea({ channel }: Readonly<MessageAreaProps>) {
         const privateKey = keyStore.getIdentityPrivateKey();
         if (!privateKey || bundles.length === 0) return;
 
-        for (const bundle of bundles) {
-          const channelKey = await unwrapChannelKey(
-            bundle.encryptedChannelKey,
-            JSON.parse(bundle.wrapperPublicKey) as JsonWebKey,
-            privateKey,
-          );
-          keyStore.setChannelKey(channel.id, bundle.keyVersion, channelKey);
+        // every bundle unwrapped at once; each key that unwraps is kept, and the channel counts as loaded only when all did
+        // (async: a bundle whose wrapper key does not parse fails alone)
+        const unwrapped = await Promise.allSettled(
+          bundles.map(async (bundle) =>
+            unwrapChannelKey(
+              bundle.encryptedChannelKey,
+              JSON.parse(bundle.wrapperPublicKey) as JsonWebKey,
+              privateKey,
+            ),
+          ),
+        );
+        unwrapped.forEach((result, i) => {
+          if (result.status === 'fulfilled') {
+            keyStore.setChannelKey(channel.id, bundles[i].keyVersion, result.value);
+          }
+        });
+        const failed = unwrapped.find((result) => result.status === 'rejected');
+        if (failed) {
+          console.warn('Failed to load channel key:', failed.reason);
+          return;
         }
         if (!cancelled) setKeyLoaded(true);
       } catch (e) {

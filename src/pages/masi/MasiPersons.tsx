@@ -1,18 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import {
-  fetchMasiContactPictureBlob,
-  fetchMasiContactPictures,
-  fetchMasiPersons,
-  MasiPerson,
-  Paged,
-  patchMasiPerson,
-} from '../../services/api';
+import { fetchMasiPersons, MasiPerson, Paged, patchMasiPerson } from '../../services/api';
 import MasiNav from '../../components/MasiNav';
 import LoadingButton from '../../components/LoadingButton';
 import MasiTable from '../../components/MasiTable';
 import PictureLightbox, { ViewerPicture } from './PictureLightbox';
 import { errorMessage, formatDateTime, pageParam } from './format';
+import { firstPictures } from './firstPictures';
 import { byCompany, rolesText } from './people';
 import { SortableHeader } from '../../components/SortableHeader';
 import { useUrlSort } from '../../components/sorting';
@@ -54,25 +48,10 @@ export default function MasiPersons() {
       .then(async (p) => {
         setPage(p);
         setError(null);
-        const urls = new Map<number, string>();
-        for (const person of p.content) {
-          const contactId = person.ties.find((t) => t.contactId != null)?.contactId;
-          if (contactId == null || urls.has(contactId)) continue;
-          try {
-            const rows = await fetchMasiContactPictures(contactId, controller.signal);
-            if (rows.length > 0) {
-              const blob = await fetchMasiContactPictureBlob(
-                contactId,
-                rows[0].id,
-                controller.signal,
-              );
-              urls.set(contactId, URL.createObjectURL(blob));
-            }
-          } catch {
-            // a person without a picture is no reason to fail the list
-          }
-        }
-        setPictures(urls);
+        const contactIds = p.content
+          .map((person) => person.ties.find((t) => t.contactId != null)?.contactId)
+          .filter((id): id is number => id != null);
+        setPictures(await firstPictures(contactIds, controller.signal));
       })
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setError(errorMessage(e, 'Failed to load people'));
