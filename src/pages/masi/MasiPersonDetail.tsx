@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   fetchMasiActivity,
-  fetchMasiContactPictureBlob,
-  fetchMasiContactPictures,
   fetchMasiPerson,
   GitHubProfile,
   MasiActivity,
@@ -18,6 +16,7 @@ import PictureLightbox, { ViewerPicture } from './PictureLightbox';
 import PictureHistory from './PictureHistory';
 import GitHubProfileCard from './GitHubProfileCard';
 import { errorMessage, formatDate, formatDateTime } from './format';
+import { firstPictures } from './firstPictures';
 import { changes, Draft, draftOf, evidenceLabel, roleLabel, whereLabel } from './people';
 
 /** One person: who they are, every company they are tied to with what says so, and what happened with them. */
@@ -52,28 +51,10 @@ export default function MasiPersonDetail() {
         setActivity(log.content);
         setError(null);
         setMessage(null); // a message about the person this page showed before is not about this one
-        // the contacts' pictures, the first of each: a record that gave one (beside the name), and each tie's contact. The
-        // bytes come as blobs - an <img> cannot send the token
-        const urls = new Map<number, string>();
+        // the contacts' pictures, the first of each: a record that gave one (beside the name), and each tie's contact
         const withPictures = (p.found ?? []).filter((f) => f.pictures > 0).map((f) => f.contactId);
         const ofTies = p.ties.map((t) => t.contactId).filter((id): id is number => id != null);
-        for (const contactId of [...withPictures, ...ofTies]) {
-          if (urls.has(contactId)) continue;
-          try {
-            const rows = await fetchMasiContactPictures(contactId, controller.signal);
-            if (rows.length > 0) {
-              const blob = await fetchMasiContactPictureBlob(
-                contactId,
-                rows[0].id,
-                controller.signal,
-              );
-              urls.set(contactId, URL.createObjectURL(blob));
-            }
-          } catch {
-            // one contact without a picture is no reason to fail the page
-          }
-        }
-        setPictures(urls);
+        setPictures(await firstPictures([...withPictures, ...ofTies], controller.signal));
       } catch (e: unknown) {
         if (!controller.signal.aborted) setError(errorMessage(e, 'Failed to load the person'));
       }

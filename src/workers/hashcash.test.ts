@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { hasLeadingZeroBits, solve } from './hashcash';
 
 describe('hashcash', () => {
@@ -58,6 +58,33 @@ describe('hashcash', () => {
       const hashBuffer = await crypto.subtle.digest('SHA-256', data);
       const hash = new Uint8Array(hashBuffer);
       expect(hasLeadingZeroBits(hash, 4)).toBe(true);
+    });
+  });
+
+  describe('solve across batches', () => {
+    // a digest that solves only for the nonce `target`: all zero bytes there, 0xff everywhere else
+    const solvingAt = (target: number) =>
+      vi.spyOn(crypto.subtle, 'digest').mockImplementation((_algorithm, data) => {
+        const nonce = Number(new TextDecoder().decode(data).split(':')[1]);
+        return Promise.resolve(new Uint8Array(32).fill(nonce === target ? 0 : 0xff).buffer);
+      });
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([
+      [0, 0],
+      [9999, 0],
+      [10000, 1],
+      [25000, 2],
+    ])('the nonce %i found after %i yields, every nonce before it tried once in order', async (target, yields) => {
+      const digest = solvingAt(target);
+      const timeout = vi.spyOn(globalThis, 'setTimeout');
+      await expect(solve('c', 8)).resolves.toEqual({ nonce: String(target), iterations: target + 1 });
+      expect(digest).toHaveBeenCalledTimes(target + 1);
+      const tried = digest.mock.calls.map((c) => new TextDecoder().decode(c[1] as Uint8Array));
+      expect(tried[0]).toBe('c:0');
+      expect(tried[target]).toBe(`c:${target}`);
+      expect(timeout).toHaveBeenCalledTimes(yields);
     });
   });
 });

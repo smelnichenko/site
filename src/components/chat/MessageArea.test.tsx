@@ -642,4 +642,59 @@ describe('MessageArea', () => {
     unmount();
     expect(subscription.unsubscribe).toHaveBeenCalled();
   });
+
+  describe("an encrypted channel's key bundles", () => {
+    const encrypted = { ...baseChannel, encrypted: true, currentKeyVersion: 2 };
+    const bundle = (keyVersion: number, wrapperPublicKey = '{"kty":"EC"}') => ({
+      userUuid: 'uuid-1',
+      keyVersion,
+      encryptedChannelKey: `wrapped-${keyVersion}`,
+      wrapperPublicKey,
+    });
+    const keyOf = (version: number) => ({ version }) as unknown as CryptoKey;
+
+    beforeEach(() => {
+      vi.mocked(api.fetchChatMessages).mockResolvedValue([]);
+      vi.mocked(keyStoreModule.getIdentityPrivateKey).mockReturnValue({} as CryptoKey);
+      vi.mocked(keyStoreModule.setChannelKey).mockClear();
+    });
+
+    it('every bundle unwrapped and kept under its version, then the messages load', async () => {
+      vi.mocked(api.fetchChannelKeys).mockResolvedValue([bundle(1), bundle(2)]);
+      vi.mocked(crypto.unwrapChannelKey).mockImplementation((wrapped) =>
+        Promise.resolve(keyOf(Number(wrapped.split('-')[1]))),
+      );
+      render(<MessageArea channel={encrypted} />);
+      await waitFor(() => expect(api.fetchChatMessages).toHaveBeenCalled());
+      expect(keyStoreModule.setChannelKey).toHaveBeenCalledWith(1, 1, keyOf(1));
+      expect(keyStoreModule.setChannelKey).toHaveBeenCalledWith(1, 2, keyOf(2));
+    });
+
+    it('a bundle that does not unwrap: the others still kept, the messages not loaded', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.mocked(api.fetchChannelKeys).mockResolvedValue([bundle(1), bundle(2)]);
+      vi.mocked(crypto.unwrapChannelKey).mockImplementation((wrapped) =>
+        wrapped === 'wrapped-1'
+          ? Promise.reject(new Error('not for this identity'))
+          : Promise.resolve(keyOf(2)),
+      );
+      render(<MessageArea channel={encrypted} />);
+      await waitFor(() => expect(warn).toHaveBeenCalled());
+      expect(keyStoreModule.setChannelKey).toHaveBeenCalledTimes(1);
+      expect(keyStoreModule.setChannelKey).toHaveBeenCalledWith(1, 2, keyOf(2));
+      expect(api.fetchChatMessages).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it("a wrapper key that does not parse fails its own bundle alone", async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      vi.mocked(api.fetchChannelKeys).mockResolvedValue([bundle(1, 'not json'), bundle(2)]);
+      vi.mocked(crypto.unwrapChannelKey).mockResolvedValue(keyOf(2));
+      render(<MessageArea channel={encrypted} />);
+      await waitFor(() => expect(warn).toHaveBeenCalled());
+      expect(crypto.unwrapChannelKey).toHaveBeenCalledTimes(1);
+      expect(keyStoreModule.setChannelKey).toHaveBeenCalledWith(1, 2, keyOf(2));
+      warn.mockRestore();
+    });
+  });
 });

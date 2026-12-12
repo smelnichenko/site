@@ -100,20 +100,21 @@ export default function PictureHistory({
     const urls = new Map<number, string>();
     const ids = contacts === '' ? [] : contacts.split(',').map(Number);
 
-    async function showNext(queue: Row[]) {
-      for (let p = queue.shift(); p !== undefined && !signal.aborted; p = queue.shift()) {
-        try {
-          const blob = await fetchMasiContactPictureBlob(p.contactId, p.id, signal);
-          if (!signal.aborted) {
-            urls.set(p.id, URL.createObjectURL(blob));
-            setThumbs(new Map(urls));
-          }
-        } catch {
-          // one image that does not load says so in its own cell, and is not a failed page
-          const id = p.id;
-          if (!signal.aborted) setNotLoaded((before) => new Set(before).add(id));
+    // one of PICTURES_AT_ONCE workers: takes the next picture off the shared queue, shows it, then takes the next
+    async function showNext(queue: Row[]): Promise<void> {
+      const p = queue.shift();
+      if (p === undefined || signal.aborted) return;
+      try {
+        const blob = await fetchMasiContactPictureBlob(p.contactId, p.id, signal);
+        if (!signal.aborted) {
+          urls.set(p.id, URL.createObjectURL(blob));
+          setThumbs(new Map(urls));
         }
+      } catch {
+        // one image that does not load says so in its own cell, and is not a failed page
+        if (!signal.aborted) setNotLoaded((before) => new Set(before).add(p.id));
       }
+      return showNext(queue);
     }
 
     async function load() {
