@@ -425,7 +425,7 @@ describe('Chess', () => {
       }
     });
 
-    it("does not subscribe when it is the player's turn", async () => {
+    it("watches the game on the player's own turn too: the opponent's draw offer shows", async () => {
       const myTurnGame = {
         ...opponentsTurnGame,
         whitePlayerUuid: 'uuid-1',
@@ -437,8 +437,85 @@ describe('Chess', () => {
       act(() => {
         resume.click();
       });
-      expect(await screen.findByTestId('chessboard')).toBeInTheDocument();
-      expect(centrifugoClient.subscribe).not.toHaveBeenCalled();
+      await waitFor(() => expect(centrifugoClient.subscribe).toHaveBeenCalled());
+      expect(screen.queryByText('Draw offered!')).not.toBeInTheDocument();
+
+      arrives('game.draw-offered', {
+        ...myTurnGame,
+        drawOfferedByUuid: 'uuid-2',
+        updatedAt: '2026-03-17T00:01:00Z',
+      });
+
+      expect(screen.getByText('Draw offered!')).toBeInTheDocument();
+    });
+
+    it('keeps a draw offer that a poll sent before it would take away', async () => {
+      const myTurnGame = {
+        ...opponentsTurnGame,
+        whitePlayerUuid: 'uuid-1',
+        blackPlayerUuid: 'uuid-2',
+      };
+      vi.mocked(api.fetchActiveChessGames).mockResolvedValue([myTurnGame]);
+      render(<Chess />);
+      const resume = await screen.findByText('Resume');
+      act(() => {
+        resume.click();
+      });
+      await waitFor(() => expect(centrifugoClient.subscribe).toHaveBeenCalled());
+      arrives('game.draw-offered', {
+        ...myTurnGame,
+        drawOfferedByUuid: 'uuid-2',
+        updatedAt: '2026-03-17T00:01:00Z',
+      });
+
+      // the same move count, read before the offer
+      arrives('move.made', { ...myTurnGame, updatedAt: '2026-03-17T00:00:30Z' });
+
+      expect(screen.getByText('Draw offered!')).toBeInTheDocument();
+    });
+
+    it("puts no earlier board back from a poll that left before the player's own move", async () => {
+      const moved = {
+        ...opponentsTurnGame,
+        fen: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1',
+        moveCount: 1,
+        lastMove: 'e2e4',
+        updatedAt: '2026-03-17T00:01:00Z',
+      };
+      // the poll answers with the game as it stood before the opponent's e4
+      vi.mocked(api.fetchChessGame).mockResolvedValue({
+        ...opponentsTurnGame,
+        drawOfferedByUuid: 'uuid-2',
+      });
+      try {
+        await mountOpponentsTurnGameWithFakeTimers();
+        arrives('move.made', moved);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(30000);
+        });
+
+        expect(api.fetchChessGame).toHaveBeenCalledWith('pvp-uuid');
+        expect(screen.getByTestId('chessboard').dataset.position).toMatch(AFTER_E4);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('takes a draw offer a poll finds (its position unchanged)', async () => {
+      vi.mocked(api.fetchChessGame).mockResolvedValue({
+        ...opponentsTurnGame,
+        drawOfferedByUuid: 'uuid-2',
+        updatedAt: '2026-03-17T00:01:00Z',
+      });
+      try {
+        await mountOpponentsTurnGameWithFakeTimers();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(30000);
+        });
+        expect(screen.getByText('Draw offered!')).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 });
