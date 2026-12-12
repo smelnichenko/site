@@ -18,6 +18,13 @@ import MoveHistory from '../components/chess/MoveHistory';
 import GameControls from '../components/chess/GameControls';
 import GameOverDialog from '../components/chess/GameOverDialog';
 
+/** The same game, at least as far on: more moves, or as many and updated no earlier (a draw offered, a resignation). */
+function isNotOlder(incoming: ChessGameDto, game: ChessGameDto): boolean {
+  if (incoming.gameUuid !== game.gameUuid) return false;
+  if (incoming.moveCount !== game.moveCount) return incoming.moveCount > game.moveCount;
+  return Date.parse(incoming.updatedAt) >= Date.parse(game.updatedAt);
+}
+
 export default function Chess() {
   const { uuid } = useAuth();
   const [currentGame, setCurrentGame] = useState<ChessGameDto | null>(null);
@@ -30,26 +37,22 @@ export default function Chess() {
     moveTimeMs: Math.min(1000 + (currentGame?.aiDifficulty ?? 10) * 200, 5000),
   });
 
-  // Live opponent updates for PvP games via Centrifugo + a slow REST
-  // poll fallback. Only applies while waiting for the opponent's move.
+  // Live updates for PvP games via Centrifugo + a slow REST poll fallback, on both turns: the opponent may resign or
+  // offer a draw during the player's own turn as well.
   useEffect(() => {
     if (currentGame?.gameType !== 'PVP' || currentGame.status !== 'IN_PROGRESS') {
       return;
     }
-
-    const isMyTurn =
-      (currentGame.fen.includes(' w ') && uuid === currentGame.whitePlayerUuid) ||
-      (currentGame.fen.includes(' b ') && uuid === currentGame.blackPlayerUuid);
-    if (isMyTurn) return;
+    let active = true;
+    // A game state from an event or a poll replaces the board only when it is this game's and no older than it: a
+    // missed event sent again, or a poll that left before the player's own move, must not put an earlier board back.
+    const take = (incoming: ChessGameDto) => {
+      if (!active) return;
+      setCurrentGame((game) => (game && isNotOlder(incoming, game) ? incoming : game));
+    };
 
     const sub = subscribe<RealtimeEvent<ChessGameDto>>(`chess:game:${currentGame.gameUuid}`, {
-      // every chess event carries the game as it stood then; one missed and sent again may be older than the board
-      onEvent: ({ payload }) =>
-        setCurrentGame((game) =>
-          game?.gameUuid === payload.gameUuid && payload.moveCount >= game.moveCount
-            ? payload
-            : game,
-        ),
+      onEvent: ({ payload }) => take(payload),
     });
 
     // Fallback poll — slow cadence; primary path is the subscription.
@@ -59,8 +62,12 @@ export default function Chess() {
       void (async () => {
         try {
           const updated = await fetchChessGame(currentGame.gameUuid);
-          if (updated.fen !== currentGame.fen || updated.status !== currentGame.status) {
-            setCurrentGame(updated);
+          if (
+            updated.fen !== currentGame.fen ||
+            updated.status !== currentGame.status ||
+            updated.drawOfferedByUuid !== currentGame.drawOfferedByUuid
+          ) {
+            take(updated);
           }
         } catch {
           // Ignore poll errors
@@ -69,10 +76,11 @@ export default function Chess() {
     }, 30000);
 
     return () => {
+      active = false;
       if (pollRef.current) clearInterval(pollRef.current);
       sub.unsubscribe();
     };
-  }, [currentGame, uuid]);
+  }, [currentGame]);
 
   const handleMove = useCallback(
     async (move: string) => {
