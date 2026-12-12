@@ -1,11 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import {
-  fetchMasiPersons,
-  MasiPerson,
-  Paged,
-  patchMasiPerson,
-} from '../../services/api';
+import { fetchMasiPersons, MasiPerson, Paged, patchMasiPerson } from '../../services/api';
 import MasiNav from '../../components/MasiNav';
 import LoadingButton from '../../components/LoadingButton';
 import MasiTable from '../../components/MasiTable';

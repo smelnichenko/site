@@ -76,15 +76,21 @@ describe('hashcash', () => {
       [9999, 0],
       [10000, 1],
       [25000, 2],
-    ])('the nonce %i found after %i yields, every nonce before it tried once in order', async (target, yields) => {
-      const digest = solvingAt(target);
-      const timeout = vi.spyOn(globalThis, 'setTimeout');
-      await expect(solve('c', 8)).resolves.toEqual({ nonce: String(target), iterations: target + 1 });
-      expect(digest).toHaveBeenCalledTimes(target + 1);
-      const tried = digest.mock.calls.map((c) => new TextDecoder().decode(c[1] as Uint8Array));
-      expect(tried[0]).toBe('c:0');
-      expect(tried[target]).toBe(`c:${target}`);
-      expect(timeout).toHaveBeenCalledTimes(yields);
-    });
+    ])(
+      'the nonce %i found after %i yields, every nonce before it tried once in order',
+      async (target, yields) => {
+        const digest = solvingAt(target);
+        const timeout = vi.spyOn(globalThis, 'setTimeout');
+        await expect(solve('c', 8)).resolves.toEqual({
+          nonce: String(target),
+          iterations: target + 1,
+        });
+        expect(digest).toHaveBeenCalledTimes(target + 1);
+        const tried = digest.mock.calls.map((c) => new TextDecoder().decode(c[1] as Uint8Array));
+        expect(tried[0]).toBe('c:0');
+        expect(tried[target]).toBe(`c:${target}`);
+        expect(timeout).toHaveBeenCalledTimes(yields);
+      },
+    );
   });
 });

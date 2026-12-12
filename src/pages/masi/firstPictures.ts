@@ -26,6 +26,9 @@ export function firstPictures(
 
   // in turn: each contact's requests start when the one before has finished
   return [...new Set(contactIds)]
-    .reduce<Promise<void>>((before, contactId) => before.then(() => addFirst(contactId)), Promise.resolve())
+    .reduce<Promise<void>>(
+      (before, contactId) => before.then(() => addFirst(contactId)),
+      Promise.resolve(),
+    )
     .then(() => urls);
 }

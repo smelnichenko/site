@@ -686,7 +686,7 @@ describe('MessageArea', () => {
       warn.mockRestore();
     });
 
-    it("a wrapper key that does not parse fails its own bundle alone", async () => {
+    it('a wrapper key that does not parse fails its own bundle alone', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       vi.mocked(api.fetchChannelKeys).mockResolvedValue([bundle(1, 'not json'), bundle(2)]);
       vi.mocked(crypto.unwrapChannelKey).mockResolvedValue(keyOf(2));

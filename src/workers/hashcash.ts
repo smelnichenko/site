@@ -40,7 +40,10 @@ async function searchBatch(
   start: number,
 ): Promise<SolveResponse | null> {
   for (let nonce = start; nonce < start + BATCH; nonce++) {
-    const hashBuffer = await crypto.subtle.digest('SHA-256', encoder.encode(`${challenge}:${nonce}`));
+    const hashBuffer = await crypto.subtle.digest(
+      'SHA-256',
+      encoder.encode(`${challenge}:${nonce}`),
+    );
     if (hasLeadingZeroBits(new Uint8Array(hashBuffer), difficulty)) {
       return { nonce: String(nonce), iterations: nonce + 1 };
     }

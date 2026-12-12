@@ -8,7 +8,8 @@ vi.mock('../../services/api', () => ({
 
 const api = await import('../../services/api');
 
-const row = (id: number) => ({ id }) as Awaited<ReturnType<typeof api.fetchMasiContactPictures>>[number];
+const row = (id: number) =>
+  ({ id }) as Awaited<ReturnType<typeof api.fetchMasiContactPictures>>[number];
 
 beforeEach(() => {
   vi.mocked(api.fetchMasiContactPictures).mockReset();
