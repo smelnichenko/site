@@ -137,7 +137,10 @@ describe('MasiDashboard', () => {
     expect(screen.getByTestId('cost-breakdown')).toHaveTextContent(
       'extract $0.50 · tune $3.00 · $0.75 per package',
     );
-    expect(cost).toHaveTextContent('AI disabled');
+    // switched off (a masi from before the key's flag says nothing of the key): the amber word, not the red one
+    expect(within(cost).getByRole('status')).toHaveTextContent(
+      'AI switched off: no call to Anthropic.',
+    );
     expect(cost).toHaveTextContent('tuning paused until');
     expect(screen.getByText('86 %')).toBeInTheDocument();
     expect(screen.getByText('CV master v2 completeness')).toBeInTheDocument();
@@ -294,6 +297,51 @@ describe('MasiDashboard', () => {
     );
     expect(within(card).queryByRole('link', { name: /running/ })).not.toBeInTheDocument();
     expect(within(card).queryByRole('link', { name: /See all/ })).not.toBeInTheDocument();
+  });
+
+  it('says in the cost tile the AI switched off, in amber with the way to its switch', async () => {
+    vi.mocked(api.fetchMasiDashboard).mockResolvedValue({
+      ...tiles,
+      llm: { ...tiles.llm, enabled: false, keyed: true },
+      sourceCounts: counts,
+      sourcesAttention: [],
+    });
+    renderAt('/masi', '/masi', <MasiDashboard />);
+    const cost = await screen.findByTestId('cost-tile');
+    const off = within(cost).getByRole('status');
+    expect(off).toHaveTextContent('AI switched off: no call to Anthropic. Switch it on');
+    expect(off).toHaveClass('masi-note-warning');
+    expect(within(off).getByRole('link', { name: 'Switch it on' })).toHaveAttribute(
+      'href',
+      '/masi/sources',
+    );
+    expect(within(cost).queryByText('no API key')).not.toBeInTheDocument();
+  });
+
+  it('says in the cost tile when there is no API key, and nothing of the switch then', async () => {
+    vi.mocked(api.fetchMasiDashboard).mockResolvedValue({
+      ...tiles,
+      llm: { ...tiles.llm, enabled: false, keyed: false },
+      sourceCounts: counts,
+      sourcesAttention: [],
+    });
+    renderAt('/masi', '/masi', <MasiDashboard />);
+    const cost = await screen.findByTestId('cost-tile');
+    expect(within(cost).getByText('no API key')).toHaveClass('status-badge', 'error');
+    expect(within(cost).queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('says nothing of the switch when the AI is on and keyed', async () => {
+    vi.mocked(api.fetchMasiDashboard).mockResolvedValue({
+      ...tiles,
+      llm: { ...tiles.llm, enabled: true, keyed: true },
+      sourceCounts: counts,
+      sourcesAttention: [],
+    });
+    renderAt('/masi', '/masi', <MasiDashboard />);
+    const cost = await screen.findByTestId('cost-tile');
+    expect(within(cost).queryByRole('status')).not.toBeInTheDocument();
+    expect(within(cost).queryByText('no API key')).not.toBeInTheDocument();
   });
 
   it('says all enabled sources are well when none wants a look', async () => {

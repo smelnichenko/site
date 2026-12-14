@@ -1560,7 +1560,7 @@ for (const width of [390, 1366]) {
 }
 
 /**
- * The Sources page's switches (the Assistant and the two AI lanes) are finger targets: each one's label, the box and its
+ * The Sources page's switches (the Assistant, the AI and the two AI lanes) are finger targets: each one's label, the box and its
  * words, 44 px tall; the box itself 20 px - the browser's bare 13 px box was all a finger could hit. What a switch says
  * of itself, wrapped under it on a phone, starts under the label's words, not under the box, and sits nearer them than
  * the next line - its row's, not the next's; beside the label on a desktop, level with its words.
@@ -1631,8 +1631,8 @@ for (const width of [360, 1366]) {
     });
     expect(
       m.map((s) => s.name.split(' (')[0]),
-      'the Assistant and the two lanes drawn',
-    ).toEqual(['Assistant', 'Analysis lane', 'Matching lane']);
+      'the Assistant, the AI and the two lanes drawn',
+    ).toEqual(['Assistant', 'AI: every call to Anthropic', 'Analysis lane', 'Matching lane']);
     for (const s of m) {
       expect(s.labelHeight, `${s.name}: its label 44 px tall`).toBeGreaterThanOrEqual(44);
       expect(s.box, `${s.name}: its box 20 px either way`).toEqual([20, 20]);
@@ -1643,7 +1643,8 @@ for (const width of [360, 1366]) {
           s.ownGap,
           `${s.name}: what it says nearer its words than the next line`,
         ).toBeLessThan(s.nextGap ?? 0);
-      } else {
+      } else if (s.level !== null) {
+        // the AI switched on says nothing of itself
         expect(s.level, `${s.name}: what it says level with its words`).toBeLessThanOrEqual(1);
       }
     }

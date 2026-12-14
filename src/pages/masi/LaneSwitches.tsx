@@ -21,17 +21,31 @@ const LANES: ReadonlyArray<{ name: MasiLaneName; label: string; short: string }>
   },
 ];
 
+/** The AI's own switch's label, and what it says of itself when off. */
+export const AI_LABEL = 'AI: every call to Anthropic';
+export const AI_OFF_WORDS = 'off: no AI call at all; the lanes and every manual AI action stop';
+
+/** What a screen reader is told after the AI's own switch. */
+function aiSaid(on: boolean | undefined): string {
+  return on ? 'AI on' : `AI ${AI_OFF_WORDS}`;
+}
+
+/** A switch the page sets: a lane's, or the AI's own. */
+type SwitchName = MasiLaneName | 'ai';
+
 /** How often the lanes are read again while the page is open: a pause that starts, or passes, shows without a reload. */
 export const LANES_REFRESH_MS = 30_000;
 
 /**
- * The AI lanes' switches: switched off here a lane starts no further call, on every pod; switched on, it starts at its
- * next tick - no restart. Until a lane is first switched here, masi runs it as its deployment says (not shown).
+ * The AI's own switch, then the AI lanes': the AI switched off here, masi makes no call to Anthropic at all - the lanes
+ * and every action asked for by hand stop; a lane switched off starts no further call, on every pod; switched on, it
+ * starts at its next tick - no restart. Until a lane is first switched here, masi runs it as its deployment says (not
+ * shown).
  */
 export default function LaneSwitches() {
   const [lanes, setLanes] = useState<MasiLanes | null>(null);
   /** A failure: a switch's own (shown in its row), or the lanes' read (no row's: shown under them all). */
-  const [error, setError] = useState<{ lane: MasiLaneName | null; text: string } | null>(null);
+  const [error, setError] = useState<{ lane: SwitchName | null; text: string } | null>(null);
   /** What a screen reader is told after the operator's own switch: why the lane does not run, if it does not. */
   const [said, setSaid] = useState('');
   // a switch in flight: a second one is ignored, never the boxes disabled - a disabled box drops the keyboard's focus
@@ -58,7 +72,7 @@ export default function LaneSwitches() {
     };
   }, []);
 
-  async function flip(name: MasiLaneName, on: boolean) {
+  async function flip(name: SwitchName, on: boolean) {
     if (busy.current) {
       return;
     }
@@ -67,7 +81,9 @@ export default function LaneSwitches() {
     try {
       const next = await patchMasiLanes({ [name]: on });
       setLanes(next);
-      setSaid(laneStatus(next[name], next.aiReady));
+      setSaid(
+        name === 'ai' ? aiSaid(next.ai?.on) : laneStatus(next[name], next.aiReady, next.ai?.on),
+      );
     } catch (e: unknown) {
       setError({ lane: name, text: errorMessage(e, 'the switch failed') });
     } finally {
@@ -75,11 +91,48 @@ export default function LaneSwitches() {
     }
   }
 
+  const ai = lanes?.ai;
+  const aiFailed = error?.lane === 'ai' ? error.text : null;
+  const aiStatusId = `${ids}-ai-status`;
+  const aiErrorId = `${ids}-ai-error`;
   return (
     <div className="lane-switches">
+      {/* a masi from before the switch answers none: no box to show */}
+      {(ai || !lanes) && (
+        <div className="masi-switch-row masi-ai-switch">
+          <label>
+            <input
+              type="checkbox"
+              ref={(box) => {
+                if (box) {
+                  box.indeterminate = !ai;
+                }
+              }}
+              disabled={!ai}
+              checked={ai?.on ?? false}
+              aria-describedby={
+                [aiFailed && aiErrorId, ai && !ai.on && aiStatusId].filter(Boolean).join(' ') ||
+                undefined
+              }
+              onChange={(e) => void flip('ai', e.target.checked)}
+            />
+            {AI_LABEL}
+          </label>
+          {aiFailed && (
+            <span className={noteClass('ERROR')} role="alert" id={aiErrorId}>
+              <span className="sr-only">AI:</span> {aiFailed}
+            </span>
+          )}
+          {ai && !ai.on && (
+            <span className={noteClass(null)} id={aiStatusId} data-testid="ai-status">
+              {AI_OFF_WORDS}
+            </span>
+          )}
+        </div>
+      )}
       {LANES.map(({ name, label, short }) => {
         const lane = lanes?.[name];
-        const status = lanes ? laneStatus(lanes[name], lanes.aiReady) : '';
+        const status = lanes ? laneStatus(lanes[name], lanes.aiReady, lanes.ai?.on) : '';
         const statusId = `${ids}-${name}-status`;
         const failed = error?.lane === name ? error.text : null;
         const errorId = `${ids}-${name}-error`;

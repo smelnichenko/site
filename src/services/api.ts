@@ -1863,9 +1863,12 @@ export interface MasiDashboard {
     dailyBudget: number;
     month: number;
     monthlyBudget: number;
+    /** The AI's switch (the web UI's): off, no call to Anthropic at all. */
     enabled: boolean;
     monthByPurpose: Record<string, number>;
     averagePackageCostMonth: number | null;
+    /** An API key is configured: without one nothing calls, whatever the switch (absent from a masi before the switch). */
+    keyed?: boolean;
   };
   cv: {
     activeVersion: number | null;
@@ -2693,20 +2696,24 @@ export type MasiPauseKind =
 
 export type MasiLaneName = 'analysis' | 'matching';
 
-/** The lanes, and whether masi can call the AI at all (no key, or AI off: no lane runs). */
+/**
+ * The lanes, whether masi can call the AI at all (no key, or the AI switched off: no lane runs), and the AI's own switch
+ * - every call to Anthropic (absent from a masi before the switch).
+ */
 export interface MasiLanes {
   analysis: MasiLane;
   matching: MasiLane;
   aiReady: boolean;
+  ai?: { on: boolean };
 }
 
 export function fetchMasiLanes(signal?: AbortSignal): Promise<MasiLanes> {
   return masiSend('/lanes', 'GET', undefined, 'load the AI lanes', signal);
 }
 
-/** A lane on (true) or off (false), or back to the deployment's value (null). */
+/** A lane on (true) or off (false), or back to the deployment's value (null); the AI's own switch on or off. */
 export function patchMasiLanes(
-  lanes: Partial<Record<MasiLaneName, boolean | null>>,
+  lanes: Partial<Record<MasiLaneName, boolean | null>> & { ai?: boolean },
 ): Promise<MasiLanes> {
   return masiSend('/lanes', 'PATCH', lanes, 'switch the AI lanes');
 }

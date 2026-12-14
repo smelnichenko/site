@@ -9,7 +9,12 @@ vi.mock('../../services/api', () => ({
   patchMasiLanes: vi.fn(),
 }));
 const api = await import('../../services/api');
-const { default: LaneSwitches, LANES_REFRESH_MS } = await import('./LaneSwitches');
+const {
+  default: LaneSwitches,
+  LANES_REFRESH_MS,
+  AI_LABEL,
+  AI_OFF_WORDS,
+} = await import('./LaneSwitches');
 const { formatDateTime, laneStatus } = await import('./format');
 
 const running: MasiLane = { on: true, deployed: true, set: null, pausedUntil: null, pause: null };
@@ -17,7 +22,7 @@ const off: MasiLane = { on: false, deployed: true, set: false, pausedUntil: null
 
 /** The lanes as masi's /lanes answers: both running, the AI callable, unless given. */
 function lanes(over: Partial<MasiLanes> = {}): MasiLanes {
-  return { analysis: running, matching: running, aiReady: true, ...over };
+  return { analysis: running, matching: running, aiReady: true, ai: { on: true }, ...over };
 }
 
 // exact names: the status beside a box is its description, never part of its name
@@ -94,6 +99,43 @@ describe('LaneSwitches', () => {
       'not running: no AI key',
     );
     expect(screen.queryByTestId('lane-status-analysis')).toBeNull();
+  });
+
+  it('shows the AI switch above the lanes, and switches it off: masi asked for the AI alone, the lanes say why they stop', async () => {
+    vi.mocked(api.fetchMasiLanes).mockResolvedValue(lanes());
+    vi.mocked(api.patchMasiLanes).mockResolvedValue(lanes({ aiReady: false, ai: { on: false } }));
+    render(<LaneSwitches />);
+    const box = await screen.findByRole('checkbox', { name: AI_LABEL, checked: true });
+    const boxes = screen.getAllByRole('checkbox');
+    expect(boxes[0]).toBe(box); // the AI's own switch first, above the lanes
+    expect(screen.queryByTestId('ai-status')).toBeNull();
+    await userEvent.click(box);
+    expect(api.patchMasiLanes).toHaveBeenCalledExactlyOnceWith({ ai: false });
+    expect(
+      await screen.findByRole('checkbox', { name: AI_LABEL, checked: false }),
+    ).toHaveAccessibleDescription(AI_OFF_WORDS);
+    expect(AI_OFF_WORDS).toBe('off: no AI call at all; the lanes and every manual AI action stop');
+    // a switched-on lane says why it does not run: the AI's switch, not the key
+    expect(analysisBox()).toHaveAccessibleDescription('not running: the AI is switched off');
+    expect(screen.getByRole('status')).toHaveTextContent(`AI ${AI_OFF_WORDS}`);
+  });
+
+  it('switches the AI on again', async () => {
+    vi.mocked(api.fetchMasiLanes).mockResolvedValue(lanes({ aiReady: false, ai: { on: false } }));
+    vi.mocked(api.patchMasiLanes).mockResolvedValue(lanes());
+    render(<LaneSwitches />);
+    await userEvent.click(await screen.findByRole('checkbox', { name: AI_LABEL, checked: false }));
+    expect(api.patchMasiLanes).toHaveBeenCalledExactlyOnceWith({ ai: true });
+    expect(
+      await screen.findByRole('checkbox', { name: AI_LABEL, checked: true }),
+    ).not.toHaveAccessibleDescription();
+  });
+
+  it('shows no AI switch from a masi that answers none', async () => {
+    vi.mocked(api.fetchMasiLanes).mockResolvedValue(lanes({ ai: undefined }));
+    render(<LaneSwitches />);
+    await screen.findByRole('checkbox', { name: ANALYSIS, checked: true });
+    expect(screen.queryByRole('checkbox', { name: AI_LABEL })).toBeNull();
   });
 
   it('says a failed load and a failed switch, the lane as it was', async () => {
@@ -240,5 +282,10 @@ describe('LaneSwitches', () => {
     expect(laneStatus(paused('OTHER'), true)).toBe(`paused until ${at}`);
     expect(laneStatus(paused(null), true)).toBe(`paused until ${at}`);
     expect(laneStatus(running, true)).toBe('');
+    // the AI switched off says so first, whatever else would stop the lane
+    expect(laneStatus(paused('DAY_LIMIT'), false, false)).toBe(
+      'not running: the AI is switched off',
+    );
+    expect(laneStatus(off, false, false)).toBe('');
   });
 });

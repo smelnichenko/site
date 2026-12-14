@@ -1505,6 +1505,7 @@ const dashboard: MasiDashboard = {
     enabled: true,
     monthByPurpose: { EXTRACT: 4.1, TUNE: 11.2, LETTER: 1.9, SCORE: 1.2, ENRICH: 0 },
     averagePackageCostMonth: 0.31,
+    keyed: true,
   },
   cv: {
     activeVersion: 7,
@@ -1711,6 +1712,7 @@ export function answer(url: URL): Answer | undefined {
             pause: 'NO_CREDIT',
           },
           aiReady: true,
+          ai: { on: true },
         },
       }),
     ],
