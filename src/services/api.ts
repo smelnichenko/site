@@ -1869,6 +1869,11 @@ export interface MasiDashboard {
     averagePackageCostMonth: number | null;
     /** An API key is configured: without one nothing calls, whatever the switch (absent from a masi before the switch). */
     keyed?: boolean;
+    /** The account's last refusal, kept until the API answers a call: null (or absent) when none is kept. */
+    account?: MasiAccountRefusal | null;
+    /** Each lane's switch as its tick reads it (absent from a masi before them). */
+    analysisOn?: boolean;
+    matchingOn?: boolean;
   };
   cv: {
     activeVersion: number | null;
@@ -2705,6 +2710,15 @@ export interface MasiLanes {
   matching: MasiLane;
   aiReady: boolean;
   ai?: { on: boolean };
+  /** The account's last refusal, kept until the API answers a call (absent from a masi before it). */
+  account?: MasiAccountRefusal | null;
+}
+
+/** Why the Anthropic account refused masi, since when (the first refusal of this reason in a row) and when last. */
+export interface MasiAccountRefusal {
+  reason: 'NO_CREDIT' | 'KEY_REFUSED' | 'NOT_PERMITTED';
+  since: string;
+  last: string;
 }
 
 export function fetchMasiLanes(signal?: AbortSignal): Promise<MasiLanes> {

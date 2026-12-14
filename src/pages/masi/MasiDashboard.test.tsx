@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import MasiDashboard from './MasiDashboard';
 import { looseSeparators, renderAt } from './testUtils';
+import { formatDateTime } from './format';
 import type { MasiDashboard as Dashboard, MasiSource } from '../../services/api';
 
 vi.mock('../../services/api', () => ({ fetchMasiDashboard: vi.fn() }));
@@ -342,6 +343,61 @@ describe('MasiDashboard', () => {
     const cost = await screen.findByTestId('cost-tile');
     expect(within(cost).queryByRole('status')).not.toBeInTheDocument();
     expect(within(cost).queryByText('no API key')).not.toBeInTheDocument();
+  });
+
+  /** The cost tile for one state of the AI: the tiles' figures, nothing spent this month. */
+  async function costTile(llm: Partial<Dashboard['llm']>) {
+    vi.mocked(api.fetchMasiDashboard).mockResolvedValue({
+      ...tiles,
+      llm: { ...tiles.llm, keyed: true, analysisOn: true, matchingOn: true, account: null, ...llm },
+      sourceCounts: counts,
+      sourcesAttention: [],
+    });
+    const { unmount } = renderAt('/masi', '/masi', <MasiDashboard />);
+    return { cost: await screen.findByTestId('cost-tile'), unmount };
+  }
+
+  it('says in red, above the spend, an account with no credit: no "nothing spent" that reads as well', async () => {
+    const since = '2026-11-21T14:05:00Z';
+    const { cost } = await costTile({ account: { reason: 'NO_CREDIT', since, last: since } });
+    const alert = within(cost).getByRole('alert');
+    expect(alert).toHaveTextContent(
+      `Out of funds: the Anthropic account has no credit (since ${formatDateTime(since)}). No AI runs.`,
+    );
+    expect(alert).toHaveClass('masi-note-error');
+    const words = cost.textContent ?? '';
+    expect(words.indexOf('Out of funds')).toBeLessThan(words.indexOf('LLM cost today')); // above the figures
+    expect(cost).not.toHaveTextContent('nothing spent this month');
+  });
+
+  it('says a refused key and a refused access in their own words', async () => {
+    const since = '2026-12-01T08:00:00Z';
+    const key = await costTile({ account: { reason: 'KEY_REFUSED', since, last: since } });
+    expect(within(key.cost).getByRole('alert')).toHaveTextContent('API key refused');
+    key.unmount();
+    const { cost } = await costTile({ account: { reason: 'NOT_PERMITTED', since, last: since } });
+    expect(within(cost).getByRole('alert')).toHaveTextContent('Access refused');
+  });
+
+  it('says in amber both lanes off, with the way to their switches', async () => {
+    const { cost } = await costTile({ analysisOn: false, matchingOn: false });
+    const off = within(cost).getByRole('status');
+    expect(off).toHaveTextContent('AI lanes off: nothing runs automatically.');
+    expect(within(off).getByRole('link', { name: 'Lane switches' })).toHaveAttribute(
+      'href',
+      '/masi/sources',
+    );
+    expect(cost).not.toHaveTextContent('nothing spent this month');
+    expect(within(cost).queryByRole('alert')).toBeNull();
+  });
+
+  it('says nothing spent this month only when the account is fine and a lane is on', async () => {
+    const { cost } = await costTile({ analysisOn: false, matchingOn: true });
+    expect(within(cost).getByTestId('cost-breakdown')).toHaveTextContent(
+      'nothing spent this month',
+    );
+    expect(within(cost).queryByRole('status')).toBeNull();
+    expect(within(cost).queryByRole('alert')).toBeNull();
   });
 
   it('says all enabled sources are well when none wants a look', async () => {
