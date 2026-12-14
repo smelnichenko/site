@@ -1716,6 +1716,23 @@ export function answer(url: URL): Answer | undefined {
         },
       }),
     ],
+    // the AI budget under them: the day set here, the rest the deployment's, production's month
+    [
+      /^\/ai-budget$/,
+      () => ({
+        status: 200,
+        body: {
+          daily: { value: 4, configured: 2.3, set: true, spent: 0.84 },
+          monthly: { value: 31.4, configured: 25, set: false, spent: 18.4 },
+          shares: {
+            EXTRACT: { value: 0.3, configured: 0.3, set: false, spent: 0.12 },
+            ENRICH: { value: 0.1, configured: 0.1, set: false, spent: 0 },
+            SCORE: { value: 0.2, configured: 0.2, set: false, spent: 0.31 },
+            MATCH: { value: 0.25, configured: 0.25, set: false, spent: 0.4 },
+          },
+        },
+      }),
+    ],
     [
       /^\/contacts\/pictures\/status$/,
       () => ({

@@ -31,6 +31,7 @@ import LoadingButton from '../../components/LoadingButton';
 import { badgeClass, errorMessage, formatDateTime, noteClass, pageParam } from './format';
 import MasiTable from '../../components/MasiTable';
 import PictureStatus from './PictureStatus';
+import AiBudget from './AiBudget';
 import LaneSwitches from './LaneSwitches';
 import { factNotes, showOf, SHOW_WORDS, SHOWS } from './sourceStates';
 
@@ -618,6 +619,7 @@ export default function MasiSources({ sourceId }: Readonly<{ sourceId?: number }
           </div>
         )}
         {sources && !alone && <LaneSwitches />}
+        {sources && !alone && <AiBudget />}
         {sources && !alone && (
           // the list first - it is the page's work; the collection's own panels after it. Focused (not tabbable) when
           // a page changes, so a keyboard and a screen reader start at the new rows

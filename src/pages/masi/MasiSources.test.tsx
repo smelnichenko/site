@@ -20,6 +20,8 @@ vi.mock('../../services/api', () => ({
   ),
   patchMasiAssistant: vi.fn(),
   fetchMasiLanes: vi.fn(() => new Promise(() => {})),
+  fetchMasiAiBudget: vi.fn(() => new Promise(() => {})),
+  patchMasiAiBudget: vi.fn(),
   patchMasiLanes: vi.fn(),
   fetchMasiPictureStatus: vi.fn(() => new Promise(() => {})),
   collectMasiPictures: vi.fn(),
