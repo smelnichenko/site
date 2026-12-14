@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MasiAiBudget } from '../../services/api';
@@ -67,22 +67,61 @@ describe('AiBudget', () => {
     expect(screen.getByRole('group', { name: 'Budget' })).toBeInTheDocument();
   });
 
-  it('saves only what changed; an emptied field goes back to the deployment', async () => {
+  it('saves only what changed', async () => {
     vi.mocked(api.fetchMasiAiBudget).mockResolvedValue(budget());
-    vi.mocked(api.patchMasiAiBudget).mockResolvedValue(
-      budget({ daily: b(2.3, 2.3, false, 0.84), monthly: b(40, 25, true, 18.4) }),
-    );
+    vi.mocked(api.patchMasiAiBudget).mockResolvedValue(budget({ monthly: b(40, 25, true, 18.4) }));
     render(<AiBudget />);
     await opened();
-    const day = await screen.findByRole('spinbutton', { name: DAY });
-    await userEvent.clear(day);
-    const month = screen.getByRole('spinbutton', { name: MONTH });
+    const month = await screen.findByRole('spinbutton', { name: MONTH });
     await userEvent.clear(month);
     await userEvent.type(month, '40');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(api.patchMasiAiBudget).toHaveBeenCalledExactlyOnceWith({ daily: null, monthly: 40 });
+    expect(api.patchMasiAiBudget).toHaveBeenCalledExactlyOnceWith({ monthly: 40 });
     expect(await screen.findByRole('status')).toHaveTextContent('Saved');
-    expect(screen.getByRole('spinbutton', { name: DAY })).toHaveValue(2.3);
+  });
+
+  it('refuses a field with no number - never sends it as cleared', async () => {
+    vi.mocked(api.fetchMasiAiBudget).mockResolvedValue(budget());
+    render(<AiBudget />);
+    await opened();
+    await userEvent.clear(await screen.findByRole('spinbutton', { name: DAY }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(api.patchMasiAiBudget).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Day (USD, UTC day): not a number - nothing saved',
+    );
+  });
+
+  it('refuses what the browser could not read as a number ("1,5"): its flag, not the value', async () => {
+    vi.mocked(api.fetchMasiAiBudget).mockResolvedValue(budget());
+    render(<AiBudget />);
+    await opened();
+    const month = await screen.findByRole('spinbutton', { name: MONTH });
+    // the browser keeps an unreadable entry out of the value and says so in validity.badInput
+    Object.defineProperty(month, 'validity', { value: { badInput: true }, configurable: true });
+    fireEvent.change(month, { target: { value: '1.5' } }); // what the browser flagged counts, whatever the value says
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(api.patchMasiAiBudget).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Month (USD, UTC month): not a number');
+  });
+
+  it("hands a set field back to the deployment's value by its own button", async () => {
+    vi.mocked(api.fetchMasiAiBudget).mockResolvedValue(budget());
+    vi.mocked(api.patchMasiAiBudget).mockResolvedValue(budget({ daily: b(2.3, 2.3, false, 0.84) }));
+    render(<AiBudget />);
+    await opened();
+    // only a field set here has the button: the month is the deployment's already
+    expect(
+      screen.queryByRole('button', {
+        name: /^Month \(USD, UTC month\): use the deployment's value/,
+      }),
+    ).toBeNull();
+    await userEvent.click(
+      screen.getByRole('button', { name: "Day (USD, UTC day): use the deployment's value (2.3)" }),
+    );
+    expect(api.patchMasiAiBudget).toHaveBeenCalledExactlyOnceWith({ daily: null });
+    expect(await screen.findByRole('spinbutton', { name: DAY })).toHaveValue(2.3);
+    expect(screen.queryByRole('button', { name: /use the deployment's value/ })).toBeNull();
   });
 
   it('says why masi refused a change, the fields as typed', async () => {

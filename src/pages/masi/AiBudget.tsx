@@ -28,11 +28,40 @@ function draftOf(b: MasiAiBudget): Draft {
   return d;
 }
 
-/** A field's change: its new value, null when emptied (the deployment's again), undefined when left as it was. */
-function changed(text: string, was: MasiBudget | undefined): number | null | undefined {
-  if (text.trim() === '') return was?.set ? null : undefined;
+/**
+ * What a field holds as a number, or null when it holds none: empty, or what the browser could not read as one
+ * (validity.badInput: "1,5" in a locale that writes "1.5"). Null is refused, never sent: a setting is handed back to
+ * the deployment's value only by its own button.
+ */
+function amountOf(text: string, unreadable: boolean | undefined): number | null {
+  if (unreadable || text.trim() === '') return null;
   const v = Number(text);
-  return v === was?.value ? undefined : v;
+  return Number.isFinite(v) ? v : null;
+}
+
+const DAY_LABEL = 'Day (USD, UTC day)';
+const MONTH_LABEL = 'Month (USD, UTC month)';
+
+/** The fields in the order shown: each one's key in the change, its words, and its budget in masi's answer. */
+const FIELDS: ReadonlyArray<{
+  key: string;
+  label: string;
+  of: (b: MasiAiBudget) => MasiBudget | undefined;
+}> = [
+  { key: 'daily', label: DAY_LABEL, of: (b) => b.daily },
+  { key: 'monthly', label: MONTH_LABEL, of: (b) => b.monthly },
+  ...SHARES.map(({ purpose, label }) => ({
+    key: purpose,
+    label,
+    of: (b: MasiAiBudget) => b.shares[purpose],
+  })),
+];
+
+/** The change that hands one field back to the deployment's value. */
+function clearOf(key: string): MasiAiBudgetChange {
+  if (key === 'daily') return { daily: null };
+  if (key === 'monthly') return { monthly: null };
+  return { shares: { [key]: null } };
 }
 
 /** Beside a field: what was spent against it, and whose value is in force. */
@@ -49,13 +78,16 @@ function summaryOf(b: MasiAiBudget | null): string {
 
 /**
  * The AI budgets, set here over the deployment's: the day's and the month's USD, and the share of the day each capped
- * purpose may take. A field emptied hands it back to the deployment's value. Saved, masi holds them from its next call
+ * purpose may take. A field's own button hands it back to the deployment's value; a field that holds no number is
+ * refused, never sent as one cleared. Saved, masi holds them from its next call
  * on every pod; a lane paused on a budget raised here runs at its next tick. Closed, the box is its one line: the list
  * stays on the page's first screen.
  */
 export default function AiBudget() {
   const [budget, setBudget] = useState<MasiAiBudget | null>(null);
   const [draft, setDraft] = useState<Draft>({});
+  /** The fields the browser could not read as a number (validity.badInput): their text is empty, their input is not. */
+  const [unreadable, setUnreadable] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const [saving, setSaving] = useState(false);
@@ -74,23 +106,48 @@ export default function AiBudget() {
     return () => controller.abort();
   }, []);
 
-  async function save() {
-    if (!budget || saving) return;
+  /** The change the fields make, or what is wrong with them: a field with no number refuses the whole save. */
+  function changeOf(b: MasiAiBudget): { change: MasiAiBudgetChange; wrong: string | null } {
     const change: MasiAiBudgetChange = {};
-    const daily = changed(draft.daily ?? '', budget.daily);
-    const monthly = changed(draft.monthly ?? '', budget.monthly);
-    if (daily !== undefined) change.daily = daily;
-    if (monthly !== undefined) change.monthly = monthly;
     const shares: Record<string, number | null> = {};
-    for (const { purpose } of SHARES) {
-      const v = changed(draft[purpose] ?? '', budget.shares[purpose]);
-      if (v !== undefined) shares[purpose] = v;
+    const wrong: string[] = [];
+    for (const { key, label, of } of FIELDS) {
+      const v = amountOf(draft[key] ?? '', unreadable[key]);
+      if (v === null) {
+        wrong.push(`${label}: not a number`);
+      } else if (v !== of(b)?.value) {
+        if (key === 'daily') change.daily = v;
+        else if (key === 'monthly') change.monthly = v;
+        else shares[key] = v;
+      }
+    }
+    if (wrong.length > 0) {
+      return {
+        change: {},
+        wrong: `${wrong.join('; ')} - nothing saved (a field goes back to the deployment's value by its own button)`,
+      };
     }
     if (Object.keys(shares).length > 0) change.shares = shares;
+    return { change, wrong: null };
+  }
+
+  async function save() {
+    if (!budget || saving) return;
+    const { change, wrong } = changeOf(budget);
+    if (wrong) {
+      setSaid('');
+      setError(wrong);
+      return;
+    }
     if (Object.keys(change).length === 0) {
+      setError(null);
       setSaid('Nothing changed');
       return;
     }
+    await send(change);
+  }
+
+  async function send(change: MasiAiBudgetChange) {
     setSaving(true);
     setError(null);
     setSaid('');
@@ -98,6 +155,7 @@ export default function AiBudget() {
       const next = await patchMasiAiBudget(change);
       setBudget(next);
       setDraft(draftOf(next));
+      setUnreadable({});
       setSaid('Saved');
     } catch (err: unknown) {
       setError(errorMessage(err, 'the budget was not saved'));
@@ -128,12 +186,26 @@ export default function AiBudget() {
           value={draft[key] ?? ''}
           disabled={!budget}
           aria-describedby={note ? `${id}-note` : undefined}
-          onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+          onChange={(e) => {
+            setDraft({ ...draft, [key]: e.target.value });
+            setUnreadable({ ...unreadable, [key]: e.target.validity.badInput });
+          }}
         />
         {note && (
           <span className="muted" id={`${id}-note`}>
             {note}
           </span>
+        )}
+        {b?.set && (
+          <button
+            type="button"
+            className="btn-small"
+            aria-label={`${label}: use the deployment's value (${b.configured})`}
+            disabled={saving}
+            onClick={() => void send(clearOf(key))}
+          >
+            Use the deployment&apos;s value ({b.configured})
+          </button>
         )}
       </div>
     );
@@ -151,8 +223,8 @@ export default function AiBudget() {
       >
         <fieldset>
           <legend>Budget</legend>
-          {field('daily', 'Day (USD, UTC day)', budget?.daily, 'today', true)}
-          {field('monthly', 'Month (USD, UTC month)', budget?.monthly, 'this month', true)}
+          {field('daily', DAY_LABEL, budget?.daily, 'today', true)}
+          {field('monthly', MONTH_LABEL, budget?.monthly, 'this month', true)}
           {SHARES.map(({ purpose, label }) =>
             field(purpose, label, budget?.shares[purpose], 'today', false),
           )}
@@ -168,8 +240,8 @@ export default function AiBudget() {
             <output className="muted">{said}</output>
           </div>
           <div className="lane-hint muted">
-            An emptied field goes back to the deployment&apos;s value. A lane paused on a budget
-            raised here runs at its next tick.
+            A field set here goes back to the deployment&apos;s value by its own button. A lane
+            paused on a budget raised here runs at its next tick.
           </div>
         </fieldset>
       </form>
