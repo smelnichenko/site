@@ -204,7 +204,12 @@ export default function MasiDashboard() {
             {data.llm.averagePackageCostMonth !== null &&
               ` · ${formatUsd(data.llm.averagePackageCostMonth)} per package`}
           </span>
-          {!data.llm.enabled && <span className="status-badge error">AI disabled</span>}
+          {data.llm.keyed === false && <span className="status-badge error">no API key</span>}
+          {data.llm.keyed !== false && !data.llm.enabled && (
+            <output className="masi-note masi-note-warning">
+              AI switched off: no call to Anthropic. <Link to="/masi/sources">Switch it on</Link>
+            </output>
+          )}
           {data.tuningPausedUntil && (
             <span className="status-badge action">
               tuning paused until {formatDateTime(data.tuningPausedUntil)}

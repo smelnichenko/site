@@ -176,15 +176,19 @@ const PAUSE_WORDS: Record<string, string> = {
 };
 
 /**
- * Beside an AI lane's box, why a switched-on lane does not run - no AI key, or a pause by why and until when. Nothing
- * when it is off or runs: the box says that.
+ * Beside an AI lane's box, why a switched-on lane does not run - the AI switched off, no AI key, or a pause by why and
+ * until when. Nothing when it is off or runs: the box says that.
  */
 export function laneStatus(
   lane: { on: boolean; pausedUntil: string | null; pause: string | null } | undefined,
   aiReady: boolean,
+  aiOn = true,
 ): string {
   if (!lane?.on) {
     return '';
+  }
+  if (!aiOn) {
+    return 'not running: the AI is switched off';
   }
   if (!aiReady) {
     return 'not running: no AI key';

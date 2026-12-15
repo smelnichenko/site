@@ -8,6 +8,7 @@
  *   and every select is the masi control height (36 px), not the browser's bare one;
  * and the calendar's week and day: no two bookings on top of each other, every day's hour grid at the same height.
  */
+import { inflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
 import { answer, type Answer } from './fixtures';
 
@@ -1560,7 +1561,7 @@ for (const width of [390, 1366]) {
 }
 
 /**
- * The Sources page's switches (the Assistant and the two AI lanes) are finger targets: each one's label, the box and its
+ * The Sources page's switches (the Assistant, the AI and the two AI lanes) are finger targets: each one's label, the box and its
  * words, 44 px tall; the box itself 20 px - the browser's bare 13 px box was all a finger could hit. What a switch says
  * of itself, wrapped under it on a phone, starts under the label's words, not under the box, and sits nearer them than
  * the next line - its row's, not the next's; beside the label on a desktop, level with its words.
@@ -1631,8 +1632,8 @@ for (const width of [360, 1366]) {
     });
     expect(
       m.map((s) => s.name.split(' (')[0]),
-      'the Assistant and the two lanes drawn',
-    ).toEqual(['Assistant', 'Analysis lane', 'Matching lane']);
+      'the Assistant, the AI and the two lanes drawn',
+    ).toEqual(['Assistant', 'AI: every call to Anthropic', 'Analysis lane', 'Matching lane']);
     for (const s of m) {
       expect(s.labelHeight, `${s.name}: its label 44 px tall`).toBeGreaterThanOrEqual(44);
       expect(s.box, `${s.name}: its box 20 px either way`).toEqual([20, 20]);
@@ -1643,7 +1644,8 @@ for (const width of [360, 1366]) {
           s.ownGap,
           `${s.name}: what it says nearer its words than the next line`,
         ).toBeLessThan(s.nextGap ?? 0);
-      } else {
+      } else if (s.level !== null) {
+        // the AI switched on says nothing of itself
         expect(s.level, `${s.name}: what it says level with its words`).toBeLessThanOrEqual(1);
       }
     }
@@ -1653,6 +1655,163 @@ for (const width of [360, 1366]) {
       width < 600 ? 'every note wrapped under its switch' : 'none wrapped',
     ).toBe(width < 600 ? 3 : 0);
   });
+}
+
+/** The grey of the page's pixel at (x, y), 0 black - 255 white: what is drawn there, a pseudo-element's line included. */
+async function shade(page: Page, x: number, y: number): Promise<number> {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  const data: Buffer[] = [];
+  for (let at = 8; at < png.length;) {
+    const length = png.readUInt32BE(at);
+    if (png.toString('ascii', at + 4, at + 8) === 'IDAT') {
+      data.push(png.subarray(at + 8, at + 8 + length));
+    }
+    at += 12 + length;
+  }
+  // one pixel: its row's filter byte, then its channels - as drawn, as no filter has a neighbour to subtract
+  const raw = inflateSync(Buffer.concat(data));
+  return Math.round((raw[1] + raw[2] + raw[3]) / 3);
+}
+
+/**
+ * The AI lanes hang under the AI's own switch, as its children: their boxes under the AI's words, a rule down from the
+ * AI's box (2 px, centred on it) through the AI's own note to a branch at each lane's box, ending at the last one -
+ * read from the drawn pixels, as the rule and its branches are pseudo-elements, which have no box to measure. The
+ * lanes a group named by the AI's switch; switched off, the AI's lanes greyed, their notes beside them as legible as
+ * ever, every switch still a finger target and no two rows on top of each other.
+ */
+for (const width of [360, 1366]) {
+  for (const aiOn of [true, false]) {
+    test(`the AI lanes hang under the AI's switch, the AI ${aiOn ? 'on' : 'off'}, at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, '/masi/sources', '.masi-sources-table', (url) => {
+        const a = answer(url);
+        // switched off: the lanes as masi keeps them - both set on, their pauses with them
+        return url.pathname === '/api/masi/lanes' && !aiOn && a
+          ? { ...a, body: { ...(a.body as object), aiReady: false, ai: { on: false } } }
+          : undefined;
+      });
+      const group = page.getByRole('group', { name: 'AI: every call to Anthropic' });
+      await expect(group.getByRole('checkbox')).toHaveCount(2);
+      const matching = page.getByRole('checkbox', { name: /^Matching lane/ });
+      await (aiOn ? expect(matching).toBeEnabled() : expect(matching).toBeDisabled());
+      const m = await page.evaluate(() => {
+        const boxes = [...document.querySelectorAll('main input[type="checkbox"]')];
+        const named = (start: string) =>
+          boxes.find((b) =>
+            (b.closest('label')?.textContent ?? '').startsWith(start),
+          ) as HTMLElement;
+        const ai = named('AI: every call');
+        const lanes = [named('Analysis lane'), named('Matching lane')];
+        const words = (ai.nextElementSibling as HTMLElement).getBoundingClientRect();
+        const rect = (e: Element) => {
+          const r = e.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        };
+        const rows = [ai, ...lanes].map(
+          (b) => (b.closest('label') as HTMLElement).parentElement as HTMLElement,
+        );
+        // what the AI's switch says of itself (off: its note, wrapped under it on a phone)
+        const notes = [...rows[0].querySelectorAll(':scope > span')].map(rect);
+        return {
+          ai: rect(ai),
+          aiWordsLeft: words.left,
+          aiNoteBottom: notes.length ? Math.max(...notes.map((n) => n.bottom)) : null,
+          lanes: lanes.map((b) => ({
+            ...rect(b),
+            labelHeight: (b.closest('label') as HTMLElement).getBoundingClientRect().height,
+            color: getComputedStyle(b.closest('label') as HTMLElement).color,
+            // the group a <fieldset>: its role its own, no attribute
+            inGroup: !!b.closest('fieldset'),
+          })),
+          rows: rows.map(rect),
+          rowNotes: rows.map((r) =>
+            [...r.querySelectorAll(':scope > span')].map((n) => getComputedStyle(n).color),
+          ),
+        };
+      });
+      const centre = (r: { left: number; right: number }) => (r.left + r.right) / 2;
+      const middle = (r: { top: number; bottom: number }) => (r.top + r.bottom) / 2;
+      const ruleX = centre(m.ai);
+      expect(ruleX % 1, "the AI's box at a whole pixel: the rule's 2 px drawn sharp").toBe(0);
+      for (const [i, lane] of m.lanes.entries()) {
+        expect(lane.inGroup, `lane ${i} in the AI's group`).toBe(true);
+        expect(
+          Math.abs(lane.left - m.aiWordsLeft),
+          `lane ${i}: its box under the AI's words`,
+        ).toBeLessThanOrEqual(1);
+        expect(lane.left - m.ai.left, `lane ${i}: indented under the AI`).toBeGreaterThanOrEqual(
+          20,
+        );
+        expect(
+          [lane.right - lane.left, lane.bottom - lane.top],
+          `lane ${i}: its box 20 px`,
+        ).toEqual([20, 20]);
+        expect(lane.labelHeight, `lane ${i}: a finger target`).toBeGreaterThanOrEqual(44);
+        expect(lane.color, `lane ${i}: greyed only while the AI is off`).toBe(
+          aiOn ? 'rgb(51, 51, 51)' : 'rgb(118, 118, 118)',
+        );
+      }
+      // the AI's row, then each lane's under the last: none on top of another
+      for (let i = 1; i < m.rows.length; i++) {
+        expect(m.rows[i].top, `row ${i} under row ${i - 1}`).toBeGreaterThanOrEqual(
+          m.rows[i - 1].bottom - 0.5,
+        );
+      }
+      // what a lane says of itself beside it never greyed with its box
+      for (const colors of m.rowNotes.slice(1)) {
+        expect(colors.length, 'each lane says why it waits (the fixture pauses both)').toBe(1);
+        expect(colors[0], "a lane's note not greyed").not.toBe('rgb(118, 118, 118)');
+      }
+      const DRAWN = 200; // the rule #999 (153); the card white (255)
+      const BLANK = 235;
+      const at = (x: number, y: number) => shade(page, Math.floor(x), Math.floor(y));
+      const [first, last] = m.lanes;
+      // down from the AI's box: under it, past its note (wrapped under it on a phone), between the lanes
+      const down = [
+        m.ai.bottom + 2,
+        Math.max(m.ai.bottom + 2, (m.aiNoteBottom ?? 0) - 2),
+        (m.rows[0].bottom + first.top) / 2,
+        (middle(first) + middle(last)) / 2,
+        middle(last) - 3,
+      ];
+      for (const y of down) {
+        expect(await at(ruleX - 0.5, y), `the rule drawn at y ${Math.round(y)}`).toBeLessThan(
+          DRAWN,
+        );
+        // a line, not a band: blank a few pixels either side of it
+        expect(await at(ruleX - 5, y), `left of the rule at y ${Math.round(y)}`).toBeGreaterThan(
+          BLANK,
+        );
+        expect(await at(ruleX + 5, y), `right of the rule at y ${Math.round(y)}`).toBeGreaterThan(
+          BLANK,
+        );
+      }
+      // the rule ends at the last lane: nothing under its branch
+      expect(await at(ruleX - 0.5, middle(last) + 4), 'no rule past the last lane').toBeGreaterThan(
+        BLANK,
+      );
+      // over the AI's box it starts nowhere: the rule is the AI's, from its box down
+      expect(await at(ruleX - 0.5, m.ai.top - 4), 'no rule over the AI').toBeGreaterThan(BLANK);
+      for (const [i, lane] of m.lanes.entries()) {
+        // a branch from the rule to the box, at the box's middle - and only there
+        const x = (ruleX + 1 + lane.left) / 2;
+        expect(await at(x, middle(lane) - 0.5), `lane ${i}: its branch drawn`).toBeLessThan(DRAWN);
+        expect(await at(x, middle(lane) - 5), `lane ${i}: over its branch blank`).toBeGreaterThan(
+          BLANK,
+        );
+        expect(await at(x, middle(lane) + 4), `lane ${i}: under its branch blank`).toBeGreaterThan(
+          BLANK,
+        );
+        expect(
+          await at(lane.left - 1, middle(lane) - 0.5),
+          `lane ${i}: the branch at its box`,
+        ).toBeLessThan(DRAWN);
+      }
+    });
+  }
 }
 
 /**
@@ -1743,8 +1902,8 @@ for (const width of [360, 1366]) {
 }
 
 /**
- * The lanes not read is no one switch's failure: said under them all, from their left edge, above the hint - in no
- * switch's row.
+ * The lanes not read is no one switch's failure: said under them all, from their left edge (the AI's box: the lanes
+ * hang indented under it), above the hint - in no switch's row.
  */
 for (const width of [360, 1366]) {
   test(`the lanes not read: said under the switches, at ${width} px`, async ({ page }) => {
@@ -1756,8 +1915,9 @@ for (const width of [360, 1366]) {
     );
     await expect(page.getByRole('alert')).toBeVisible();
     const m = await page.evaluate(() => {
+      // the AI's box first, then the lanes'
       const boxes = [...document.querySelectorAll('main input[type="checkbox"]')].filter((b) =>
-        /lane/.test(b.closest('label')?.textContent ?? ''),
+        /lane|^AI: every call/.test(b.closest('label')?.textContent ?? ''),
       );
       const last = (boxes.at(-1)?.closest('label') as HTMLElement).parentElement as HTMLElement;
       const alert = document.querySelector('main [role="alert"]') as HTMLElement;
