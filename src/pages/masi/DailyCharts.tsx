@@ -105,7 +105,7 @@ function Pair({
               // UI change, to be shown before it ships
               // eslint-disable-next-line sonarjs/deprecation
               verticalAlign="top"
-              height={24}
+              height={28}
               iconType="plainline"
               itemSorter={null}
               formatter={legendName}

@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import MasiReports from './MasiReports';
-import { defaultRange } from './format';
+import { defaultRange, lastMonth } from './format';
+import { periodReport } from './assistantFixture';
 import { renderAt } from './testUtils';
 import { report, stats } from './statsFixture';
 
@@ -11,6 +13,7 @@ vi.mock('../../services/api', () => ({
   fetchMasiStats: vi.fn(),
   fetchMasiStatsDaily: vi.fn(),
   generateMasiReport: vi.fn(),
+  generateMasiPeriodReport: vi.fn(),
 }));
 const api = await import('../../services/api');
 
@@ -50,6 +53,7 @@ beforeEach(() => {
   vi.mocked(api.fetchMasiReports).mockReset();
   vi.mocked(api.fetchMasiStats).mockReset();
   vi.mocked(api.generateMasiReport).mockReset();
+  vi.mocked(api.generateMasiPeriodReport).mockReset();
   vi.mocked(api.fetchMasiStatsDaily).mockReset().mockResolvedValue(week);
 });
 
@@ -124,6 +128,63 @@ describe('MasiReports', () => {
     renderAt('/masi/reports', '/masi/reports', <MasiReports />);
     expect(await screen.findByText('reports down')).toBeInTheDocument();
     expect(await screen.findByText('a stats window covers at most 366 days')).toBeInTheDocument();
+  });
+
+  /** The list with the report page beside it: a page that names the report it was opened on. */
+  function renderList() {
+    function Opened() {
+      return <div data-testid="opened">report {useParams().id}</div>;
+    }
+    return render(
+      <MemoryRouter initialEntries={['/masi/reports']}>
+        <Routes>
+          <Route path="/masi/reports" element={<MasiReports />} />
+          <Route path="/masi/reports/:id" element={<Opened />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('generates the report of the days asked, and opens it', async () => {
+    vi.mocked(api.fetchMasiReports).mockResolvedValue([report]);
+    vi.mocked(api.fetchMasiStats).mockResolvedValue(stats);
+    vi.mocked(api.generateMasiPeriodReport).mockResolvedValue(periodReport);
+    renderList();
+    const form = await screen.findByRole('form', { name: 'A report for a period' });
+    const user = userEvent.setup();
+    const first = within(form).getByLabelText('First day');
+    await user.clear(first);
+    await user.type(first, '2026-09-01');
+    const last = within(form).getByLabelText('Last day');
+    await user.clear(last);
+    await user.type(last, '2026-10-31');
+    await user.click(within(form).getByRole('button', { name: 'Generate for this period' }));
+    expect(api.generateMasiPeriodReport).toHaveBeenCalledWith('2026-09-01', '2026-10-31');
+    expect(await screen.findByTestId('opened')).toHaveTextContent('report 7');
+  });
+
+  it("shows masi's refusal of a period in its own words, and stays", async () => {
+    vi.mocked(api.fetchMasiReports).mockResolvedValue([report]);
+    vi.mocked(api.fetchMasiStats).mockResolvedValue(stats);
+    vi.mocked(api.generateMasiPeriodReport).mockRejectedValue(
+      new Error(
+        'a report covers 7 to 184 days, both ends inclusive; 2026-10-01 .. 2026-10-03 is 3',
+      ),
+    );
+    renderList();
+    const form = await screen.findByRole('form', { name: 'A report for a period' });
+    await userEvent
+      .setup()
+      .click(within(form).getByRole('button', { name: 'Generate for this period' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'a report covers 7 to 184 days, both ends inclusive; 2026-10-01 .. 2026-10-03 is 3',
+    );
+    expect(screen.queryByTestId('opened')).not.toBeInTheDocument();
+  });
+
+  it('starts the period form at the last whole month, across a year end', () => {
+    expect(lastMonth(new Date(2026, 11, 15, 12))).toEqual({ from: '2026-11-01', to: '2026-11-30' });
+    expect(lastMonth(new Date(2027, 0, 3, 12))).toEqual({ from: '2026-12-01', to: '2026-12-31' });
   });
 
   it('defaults to the last seven days', () => {

@@ -4,6 +4,7 @@ import { fetchMasiReport, mailMasiReportDigest, MasiReport } from '../../service
 import LoadingButton from '../../components/LoadingButton';
 import MasiNav from '../../components/MasiNav';
 import StatsPanel from './StatsPanel';
+import AssistantReport, { ReportPeriod } from './AssistantReport';
 import { badgeClass, errorMessage, formatDateTime, periodLabel } from './format';
 import { SEPARATOR } from './figureLinks';
 import { sourcesLink, stateWords } from './sourceStates';
@@ -117,6 +118,7 @@ export default function MasiReportDetail() {
             all reports
           </Link>
         </div>
+        {report.assistant && <ReportPeriod a={report.assistant} />}
         <div className="muted" data-testid="snapshot-line">
           As of {formatDateTime(report.snapshot.asOf)}: {report.snapshot.openJobs} open jobs,{' '}
           {report.snapshot.companiesHiring} companies hiring
@@ -140,6 +142,7 @@ export default function MasiReportDetail() {
         )}
         <SourceHealth snapshot={report.snapshot} />
       </div>
+      {report.assistant && <AssistantReport a={report.assistant} />}
       <StatsPanel stats={report.stats} />
     </div>
   );

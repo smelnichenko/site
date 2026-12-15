@@ -2559,6 +2559,52 @@ a.muted,
   align-items: center;
 }
 
+/* the assistant's report of a period (AssistantReport): tables of figures whose row names read as words, not as the
+   uppercase column heads; notes and each application's events as lists; a URL in an event wraps inside the card */
+.masi-report-figures tbody th {
+  text-transform: none;
+  font-size: inherit;
+  font-weight: normal;
+  color: inherit;
+}
+.masi-report-figures tbody .masi-report-group th {
+  padding-top: 20px;
+  font-weight: 600;
+  color: #666;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+}
+.masi-report-notes,
+.masi-report-events {
+  padding-left: 1.25rem;
+  margin: 8px 0;
+}
+.masi-report-notes li,
+.masi-report-events li {
+  margin: 2px 0;
+}
+.masi-report-application {
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.masi-report-application-head {
+  font-size: 1rem;
+  font-weight: normal;
+}
+/* a figure or a column's dates never break over lines, and a row's name wraps no narrower than 9rem: on a phone a
+   table wider than that scrolls inside its card instead of crushing its first column to a word a line */
+.masi-report-figures thead th,
+.masi-report-figures td {
+  white-space: nowrap;
+}
+.masi-report-figures tbody th {
+  min-width: 9rem;
+}
+.masi-report-charts {
+  grid-template-columns: 1fr;
+  margin-top: 16px;
+}
+
 /* a source's own config and its changes, and the deployment's switches (ops plan 110 PR 4): nothing about collection is
    invisible. A long config scrolls inside its own box, never the page. */
 .masi-subtitle {

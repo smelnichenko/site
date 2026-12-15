@@ -148,6 +148,24 @@ const PAGES: Array<{ name: string; path: string; ready: string; drawn: Drawn; wi
       drawn: { '.masi-figure-link': [33, '312 postings in other currencies'] },
     },
     {
+      name: "a period's report: the assistant's part, its weeks charted, each application's timeline",
+      path: '/masi/reports/7',
+      ready: '.masi-report-application',
+      widths: [360, 390, 768, 1366],
+      drawn: {
+        // both weekly charts drawn at a size, not two empty boxes
+        '.masi-report .recharts-wrapper > svg': [2],
+        // eight applications, three of them in both months; the longest URL wraps inside its card
+        '.masi-report-application': [11, 'utm_source=masi'],
+      },
+    },
+    {
+      name: 'the reports, and the form for a period',
+      path: '/masi/reports',
+      ready: 'form[aria-label="A report for a period"]',
+      drawn: { 'form[aria-label="A report for a period"] input[type="date"]': [2] },
+    },
+    {
       name: 'the jobs a report figure leads to',
       path: '/masi/jobs?event=CLOSED&from=2026-03-22T22:00:00Z&to=2026-03-29T21:00:00Z&salary=EXCLUDED&company=3',
       ready: '.masi-figure-filter',

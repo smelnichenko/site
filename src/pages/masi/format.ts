@@ -112,6 +112,13 @@ export function defaultRange(now = new Date()): { from: string; to: string } {
   return { from: isoDate(from), to: isoDate(to) };
 }
 
+/** The last whole calendar month before `now`, as a period form starts: YYYY-MM-DD both ends. */
+export function lastMonth(now = new Date()): { from: string; to: string } {
+  const first = new Date(Date.UTC(now.getFullYear(), now.getMonth() - 1, 1));
+  const last = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 0));
+  return { from: first.toISOString().slice(0, 10), to: last.toISOString().slice(0, 10) };
+}
+
 /** "23 Mar 2026 – 29 Mar 2026" for a half-open [start, end): the end is exclusive, people read the last day. */
 export function periodLabel(start: string, endExclusive: string): string {
   const last = new Date(new Date(endExclusive).getTime() - 1).toISOString();

@@ -3156,9 +3156,11 @@ export interface MasiOutcomes {
   responses: Record<MasiResponse, number>;
 }
 
+export type MasiReportKind = 'WEEKLY' | 'MONTHLY' | 'PERIOD';
+
 export interface MasiReportSummary {
   id: number;
-  kind: 'WEEKLY' | 'MONTHLY';
+  kind: MasiReportKind;
   periodStart: string;
   periodEnd: string;
   generatedAt: string;
@@ -3180,6 +3182,195 @@ export interface MasiReport extends MasiReportSummary {
     /** How many sources each "Show" listed at generation. */
     sourceCounts: MasiReportSourceCounts;
   };
+  /** The assistant's report, with the caller's own part alone (masi AssistantReport.View); absent in one stored before it. */
+  assistant?: MasiAssistantReport | null;
+}
+
+/** One month or week of the registry, everyone's (masi AssistantReport.Bucket). Days are calendar days, both inclusive. */
+export interface MasiReportBucket {
+  from: string;
+  to: string;
+  /** cut by the period's ends: fewer days than a whole month or week */
+  partial: boolean;
+  newJobs: number;
+  newListings: number;
+  closedJobs: number;
+  repostedJobs: number;
+  aiUsd: number;
+}
+
+/** The caller's month or week, keyed by its first day (masi AssistantReport.Steps). */
+export interface MasiReportSteps {
+  from: string;
+  scored: number;
+  goodMatches: number;
+  prepared: number;
+  applied: number;
+  sentByMail: number;
+  replies: number;
+  interviewInvitations: number;
+  offers: number;
+  rejections: number;
+  callsHeld: number;
+}
+
+export type MasiApplicationStage =
+  | 'SENT'
+  | 'REPLIED'
+  | 'INVITED'
+  | 'CALL_BOOKED'
+  | 'INTERVIEW_BOOKED'
+  | 'CALL_HELD'
+  | 'INTERVIEW_HELD'
+  | 'OFFER'
+  | 'REJECTED';
+
+export type MasiTimelineKind =
+  | 'POSTING_APPEARED'
+  | 'APPLIED'
+  | 'MESSAGE_RECEIVED'
+  | 'MESSAGE_SENT'
+  | 'INVITED'
+  | 'CALL_LOGGED'
+  | 'BOOKED'
+  | 'HELD'
+  | 'CANCELLED'
+  | 'NO_SHOW'
+  | 'NOT_MARKED'
+  | 'PLANNED'
+  | 'OFFER'
+  | 'REJECTED'
+  | 'NOTE'
+  | 'POSTING_CLOSED'
+  | 'POSTING_REOPENED';
+
+/** A booking of the calendar an event is of: never its location, only the medium read from it. */
+export interface MasiTimelineBooking {
+  kind: MasiCalendarEvent['kind'];
+  startsAt: string;
+  minutes: number | null;
+  medium: 'GOOGLE_MEET' | 'MICROSOFT_TEAMS' | 'ZOOM' | 'PHONE' | 'OTHER' | null;
+  title: string | null;
+}
+
+/** One dated event of an application; `planned`: still to come at the report's end; `note`: the operator's own words. */
+export interface MasiTimelineEvent {
+  at: string;
+  kind: MasiTimelineKind;
+  planned: boolean;
+  booking: MasiTimelineBooking | null;
+  note: string | null;
+}
+
+/** An application's month: `month` indexes the report's months; its status as of that month's end. */
+export interface MasiTimelineGroup {
+  month: number;
+  from: string;
+  status: { stage: MasiApplicationStage; at: string | null; postingClosedAt: string | null };
+  continuedFromPrevious: boolean;
+  continuesNext: boolean;
+  events: MasiTimelineEvent[];
+}
+
+export interface MasiTimelineApplication {
+  number: number;
+  packageId: number;
+  jobId: number;
+  company: string | null;
+  role: string | null;
+  matchScore: number | null;
+  sentAt: string;
+  how: {
+    kind: 'EMAIL' | 'BY_HAND';
+    address: string | null;
+    applyUrl: string | null;
+    postingUrl: string | null;
+  };
+  contact: { named: boolean; name: string | null; email: string | null };
+  groups: MasiTimelineGroup[];
+  eventsLeftOut: number;
+}
+
+/** One window's market (masi AssistantReport.Side); closed and reposted are null like for like. */
+export interface MasiMarketSide {
+  from: string;
+  to: string;
+  boards: number;
+  newJobs: number;
+  newListings: number;
+  closedJobs: number | null;
+  repostedJobs: number | null;
+  remote: Record<string, number>;
+  seniorityStated: number;
+  seniorAndAbove: number;
+  salaryPosted: number;
+  salaryMedianLow: number | null;
+  salaryMedianHigh: number | null;
+  topSkills: string[];
+  medianListingLifetimeHours: number | null;
+  busiest: { key: string; name: string; newListings: number }[];
+}
+
+/** The caller's own part of an assistant report (masi AssistantReport.Mine). */
+export interface MasiReportMine {
+  cv: { id: number; version: number; language: string; activatedAt: string } | null;
+  months: MasiReportSteps[];
+  weeks: MasiReportSteps[];
+  glance: {
+    applied: number;
+    sentByMail: number;
+    replies: number;
+    interviewInvitations: number;
+    callsHeld: number;
+    callsComingUp: number;
+    rejections: number;
+    offers: number;
+    postingToApplicationMedianHours: number | null;
+  };
+  funnel: {
+    newJobs: number;
+    scored: number;
+    goodMatches: number;
+    applied: number;
+    replies: number;
+    interviewInvitations: number;
+    offers: number;
+  };
+  /** each figure with nothing in the period, and why (masi AssistantReport.Empty) */
+  empty: Record<string, string>;
+  /** absent in a report stored before the timelines */
+  timeline: {
+    most: number;
+    leftOut: number;
+    applications: MasiTimelineApplication[];
+  } | null;
+}
+
+/** The assistant's report of a period (masi AssistantReport.View): everyone's figures and the caller's own part. */
+export interface MasiAssistantReport {
+  shape: number;
+  from: string;
+  to: string;
+  days: number;
+  zone: string;
+  generatedAt: string;
+  goodMatchFrom: number;
+  sending: boolean;
+  months: MasiReportBucket[];
+  weeks: MasiReportBucket[];
+  /** why a period has no weeks (LONGER_THAN_13_WEEKS), else null */
+  weeksLeftOut: string | null;
+  market: {
+    current: MasiMarketSide;
+    previous: MasiMarketSide;
+    likeBoards: number;
+    likeCurrent: MasiMarketSide;
+    likePrevious: MasiMarketSide;
+    runHistoryFrom: string | null;
+    runsLeftOut: string | null;
+  };
+  aiCost: { totalUsd: number; byPurpose: Record<string, number> };
+  mine: MasiReportMine;
 }
 
 /** Calendar days in the registry's zone, both ends inclusive. */
@@ -3211,7 +3402,7 @@ export function fetchMasiStats(from: string, to: string, signal?: AbortSignal): 
 }
 
 export function fetchMasiReports(
-  kind?: 'WEEKLY' | 'MONTHLY',
+  kind?: MasiReportKind,
   signal?: AbortSignal,
 ): Promise<MasiReportSummary[]> {
   return masiGet(`/reports${query({ kind })}`, signal, 'load reports');
@@ -3233,4 +3424,12 @@ export async function mailMasiReportDigest(id: number): Promise<void> {
 /** Writes (or returns) the report for the period containing `day`; without a day, the last complete one. */
 export function generateMasiReport(kind: 'WEEKLY' | 'MONTHLY', day?: string): Promise<MasiReport> {
   return masiSend('/reports/generate', 'POST', { kind, day }, 'generate the report');
+}
+
+/**
+ * Writes (or returns) the PERIOD report of the days `from` to `to`, both inclusive: masi refuses one shorter than a week,
+ * longer than half a year, or not ended 6 hours before, and says which.
+ */
+export function generateMasiPeriodReport(from: string, to: string): Promise<MasiReport> {
+  return masiSend('/reports/generate', 'POST', { from, to }, 'generate the report');
 }
