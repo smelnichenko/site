@@ -2603,6 +2603,15 @@ a.muted,
   flex-wrap: wrap;
   gap: 4px 16px;
 }
+/* On a phone the Sources card's own padding narrower: its 16 px more width hold the title and its counts on one line,
+   the Assistant's note on one, the search's label beside its field - so the list's search and "Show" stay on the first
+   screen under the switches (measured at 390 x 844: "Show" ends at 773 px, was 870; with the AI budget under the
+   switches 823, was 920). Every word and every 44 px target as before; a desktop's card unchanged. */
+@media (max-width: 600px) {
+  .masi-sources-card {
+    padding: 12px;
+  }
+}
 /* "all sources": the way back from one source, a finger target in the header */
 .masi-back-link {
   display: inline-flex;
