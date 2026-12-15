@@ -232,10 +232,10 @@ export default function MasiDashboard() {
             </output>
           )}
           {canRun && lanesOff && (
-            <span className="masi-note masi-note-warning" role="status">
+            <output className="masi-note masi-note-warning">
               AI lanes off: nothing runs automatically.{' '}
               <Link to="/masi/sources">Lane switches</Link>
-            </span>
+            </output>
           )}
           {data.tuningPausedUntil && (
             <span className="status-badge action">

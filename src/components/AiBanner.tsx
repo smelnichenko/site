@@ -41,9 +41,9 @@ export default function AiBanner() {
   }
   if (state?.ai?.on === false) {
     return (
-      <div className="masi-ai-banner masi-note masi-note-warning" role="status">
+      <output className="masi-ai-banner masi-note masi-note-warning">
         AI switched off: no call to Anthropic. <Link to="/masi/sources">Switch it on</Link>
-      </div>
+      </output>
     );
   }
   return null;
