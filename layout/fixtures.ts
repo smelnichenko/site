@@ -44,6 +44,7 @@ import {
   sendPreview,
 } from '../src/pages/masi/fixtures';
 import { report } from '../src/pages/masi/statsFixture';
+import { periodReport } from '../src/pages/masi/assistantFixture';
 
 /** The real masi answer the Match card's unit test uses (a JSON file: read, not imported, in Node). */
 const aiMatch: unknown = JSON.parse(
@@ -1761,7 +1762,7 @@ export function answer(url: URL): Answer | undefined {
     [/^\/persons\/\d+\/picture-tries$/, () => ({ status: 200, body: personPictureTries })],
     [/^\/activity$/, () => ({ status: 200, body: activityPage })],
     [/^\/packages\/retune$/, () => ({ status: 200, body: { count: 12, estimatedUsd: 3.42 } })],
-    [/^\/reports$/, () => ({ status: 200, body: [report] })],
+    [/^\/reports$/, () => ({ status: 200, body: [periodReport, report] })],
     [/^\/stats$/, () => ({ status: 200, body: report.stats })],
     [
       /^\/stats\/daily$/,
@@ -1769,6 +1770,7 @@ export function answer(url: URL): Answer | undefined {
     ],
     [/^\/reports\/5$/, () => ({ status: 200, body: report })],
     [/^\/reports\/6$/, () => ({ status: 200, body: bigReport })],
+    [/^\/reports\/7$/, () => ({ status: 200, body: periodReport })],
     [/^\/listings$/, () => ({ status: 200, body: listingPage })],
     [
       /^\/calendar\/events$/,

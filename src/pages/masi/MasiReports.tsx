@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SortableHeader } from '../../components/SortableHeader';
 import { sortRows, useUrlSort, type SortValue } from '../../components/sorting';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   fetchMasiReports,
   fetchMasiStats,
   fetchMasiStatsDaily,
+  generateMasiPeriodReport,
   generateMasiReport,
   MasiReportSummary,
   MasiStats,
@@ -14,16 +15,84 @@ import {
 import MasiNav from '../../components/MasiNav';
 import LoadingButton from '../../components/LoadingButton';
 import StatsPanel from './StatsPanel';
-import { defaultRange, errorMessage, formatDateTime, periodLabel } from './format';
+import { defaultRange, errorMessage, formatDateTime, lastMonth, periodLabel } from './format';
 import MasiTable from '../../components/MasiTable';
 
-/** Stored weekly and monthly reports, and live stats over any range of days. */
+/** Stored weekly, monthly and period reports, a period's asked for here, and live stats over any range of days. */
 /** What each column of the reports list sorts by (ops plan 112): the period by where it starts. */
 const REPORT_SORTS: Record<string, (r: MasiReportSummary) => SortValue> = {
   kind: (r) => r.kind,
   period: (r) => r.periodStart,
   generatedAt: (r) => r.generatedAt,
 };
+
+/**
+ * A report of any period: its first and last day. masi decides what it takes (a week to half a year, ended 6 hours
+ * before) and says why it refuses; the page shows its words, or opens the report (a period asked before returns the
+ * one stored then).
+ */
+function PeriodForm() {
+  const navigate = useNavigate();
+  const [period, setPeriod] = useState(lastMonth);
+  const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+
+  async function generate() {
+    setBusy(true);
+    setRefused(null);
+    try {
+      const r = await generateMasiPeriodReport(period.from, period.to);
+      void navigate(`/masi/reports/${r.id}`);
+    } catch (e: unknown) {
+      setRefused(errorMessage(e, 'The report could not be generated'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="masi-filters"
+      aria-label="A report for a period"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void generate();
+      }}
+    >
+      <label>
+        First day{' '}
+        <input
+          type="date"
+          required
+          value={period.from}
+          max={period.to}
+          onChange={(e) => setPeriod({ ...period, from: e.target.value })}
+        />
+      </label>
+      <label>
+        Last day{' '}
+        <input
+          type="date"
+          required
+          value={period.to}
+          min={period.from}
+          onChange={(e) => setPeriod({ ...period, to: e.target.value })}
+        />
+      </label>
+      <LoadingButton
+        type="submit"
+        className="status-badge action"
+        loading={busy}
+        label="Generate for this period"
+      />
+      {refused && (
+        <div className="error" role="alert">
+          {refused}
+        </div>
+      )}
+    </form>
+  );
+}
 
 export default function MasiReports() {
   const { sort, setSort } = useUrlSort('generatedAt,desc');
@@ -123,6 +192,7 @@ export default function MasiReports() {
             />
           </span>
         </div>
+        <PeriodForm />
         {error && (
           <div className="error" role="alert">
             {error}

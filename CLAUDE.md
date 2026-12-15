@@ -35,7 +35,7 @@ src/
     masi/MasiPersons, masi/MasiPersonDetail (JOBS — /masi/persons, /masi/persons/:id: people and their ties; /masi/contacts redirects here)
     masi/MasiSources, masi/MasiSourceDetail (JOBS — /masi/sources, /masi/sources/:id, /masi/sources/key/:key: the sources a page at a time with each "Show"'s count, one source alone, by id or by key)
     masi/MasiCalendar, masi/MasiActivity    (JOBS — /masi/calendar, /masi/activity: bookings and day counts, the activity log)
-    masi/MasiReports, masi/MasiReportDetail (JOBS — /masi/reports, /masi/reports/:id: stored weekly/monthly reports, live stats over a date range)
+    masi/MasiReports, masi/MasiReportDetail (JOBS — /masi/reports, /masi/reports/:id: stored weekly/monthly/period reports, a period's asked for on the list; the assistant's part (AssistantReport); live stats over a date range)
     Chess                                   (PLAY — PvP + AI)
     Game                                    (PLAY — Godot iframe)
     Admin                                   (MANAGE_USERS)
