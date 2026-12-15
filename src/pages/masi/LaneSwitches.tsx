@@ -49,6 +49,7 @@ export default function LaneSwitches() {
   /** What a screen reader is told after the operator's own switch: why the lane does not run, if it does not. */
   const [said, setSaid] = useState('');
   // a switch in flight: a second one is ignored, never the boxes disabled - a disabled box drops the keyboard's focus
+  // (the lanes' boxes ARE disabled while the AI is off: that leaves the focus on the AI's own box, which stays enabled)
   const busy = useRef(false);
   const ids = useId();
 
@@ -92,13 +93,63 @@ export default function LaneSwitches() {
   }
 
   const ai = lanes?.ai;
+  // the AI switched off, no lane runs: each lane's box shown off and not to be switched, whatever the lane itself is
+  // set to - masi keeps that setting, and the box shows it again once the AI is on
+  const aiOff = ai?.on === false;
+  // a masi from before the switch answers none: no AI box, the lanes on their own as before it
+  const aiShown = !!ai || !lanes;
   const aiFailed = error?.lane === 'ai' ? error.text : null;
+  const aiNameId = `${ids}-ai-name`;
   const aiStatusId = `${ids}-ai-status`;
   const aiErrorId = `${ids}-ai-error`;
+  const laneRows = LANES.map(({ name, label, short }) => {
+    const lane = lanes?.[name];
+    const status = lanes ? laneStatus(lanes[name], lanes.aiReady, lanes.ai?.on) : '';
+    const statusId = `${ids}-${name}-status`;
+    const failed = error?.lane === name ? error.text : null;
+    const errorId = `${ids}-${name}-error`;
+    return (
+      <div className="masi-switch-row" key={name}>
+        <label>
+          <input
+            type="checkbox"
+            // not read (yet, or it failed): no state to switch from - shown neither on nor off
+            ref={(box) => {
+              if (box) {
+                box.indeterminate = !lane;
+              }
+            }}
+            disabled={!lane || aiOff}
+            checked={!aiOff && (lane?.on ?? false)}
+            // why it does not run: what the lane says of itself, or else - a lane set off, the AI off - the AI's own words
+            aria-describedby={
+              [failed && errorId, status && statusId, aiOff && !status && aiStatusId]
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
+            onChange={(e) => void flip(name, e.target.checked)}
+          />
+          {label}
+        </label>
+        {/* the switch's failure in its own row, before what the lane says of itself: the row names the lane, a
+            screen reader is told it */}
+        {failed && (
+          <span className={noteClass('ERROR')} role="alert" id={errorId}>
+            {/* the space outside the hidden name: inside, a screen reader ran the two together */}
+            <span className="sr-only">{short}:</span> {failed}
+          </span>
+        )}
+        {status && (
+          <span className="muted" id={statusId} data-testid={`lane-status-${name}`}>
+            {status}
+          </span>
+        )}
+      </div>
+    );
+  });
   return (
     <div className="lane-switches">
-      {/* a masi from before the switch answers none: no box to show */}
-      {(ai || !lanes) && (
+      {aiShown && (
         <div className="masi-switch-row masi-ai-switch">
           <label>
             <input
@@ -111,67 +162,32 @@ export default function LaneSwitches() {
               disabled={!ai}
               checked={ai?.on ?? false}
               aria-describedby={
-                [aiFailed && aiErrorId, ai && !ai.on && aiStatusId].filter(Boolean).join(' ') ||
-                undefined
+                [aiFailed && aiErrorId, aiOff && aiStatusId].filter(Boolean).join(' ') || undefined
               }
               onChange={(e) => void flip('ai', e.target.checked)}
             />
-            {AI_LABEL}
+            <span id={aiNameId}>{AI_LABEL}</span>
           </label>
           {aiFailed && (
             <span className={noteClass('ERROR')} role="alert" id={aiErrorId}>
               <span className="sr-only">AI:</span> {aiFailed}
             </span>
           )}
-          {ai && !ai.on && (
+          {aiOff && (
             <span className={noteClass(null)} id={aiStatusId} data-testid="ai-status">
               {AI_OFF_WORDS}
             </span>
           )}
         </div>
       )}
-      {LANES.map(({ name, label, short }) => {
-        const lane = lanes?.[name];
-        const status = lanes ? laneStatus(lanes[name], lanes.aiReady, lanes.ai?.on) : '';
-        const statusId = `${ids}-${name}-status`;
-        const failed = error?.lane === name ? error.text : null;
-        const errorId = `${ids}-${name}-error`;
-        return (
-          <div className="masi-switch-row" key={name}>
-            <label>
-              <input
-                type="checkbox"
-                // not read (yet, or it failed): no state to switch from - shown neither on nor off
-                ref={(box) => {
-                  if (box) {
-                    box.indeterminate = !lane;
-                  }
-                }}
-                disabled={!lane}
-                checked={lane?.on ?? false}
-                aria-describedby={
-                  [failed && errorId, status && statusId].filter(Boolean).join(' ') || undefined
-                }
-                onChange={(e) => void flip(name, e.target.checked)}
-              />
-              {label}
-            </label>
-            {/* the switch's failure in its own row, before what the lane says of itself: the row names the lane, a
-                screen reader is told it */}
-            {failed && (
-              <span className={noteClass('ERROR')} role="alert" id={errorId}>
-                {/* the space outside the hidden name: inside, a screen reader ran the two together */}
-                <span className="sr-only">{short}:</span> {failed}
-              </span>
-            )}
-            {status && (
-              <span className="muted" id={statusId} data-testid={`lane-status-${name}`}>
-                {status}
-              </span>
-            )}
-          </div>
-        );
-      })}
+      {/* the lanes hang under the AI's switch, a group named by it: a screen reader on a lane's box hears whose it is */}
+      {aiShown ? (
+        <div className="masi-ai-lanes" role="group" aria-labelledby={aiNameId}>
+          {laneRows}
+        </div>
+      ) : (
+        laneRows
+      )}
       {/* the lanes not read: no one switch's failure - under them all, above the hint, from their left edge */}
       {error?.lane === null && (
         <div>

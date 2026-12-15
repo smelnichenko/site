@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -101,8 +101,9 @@ describe('LaneSwitches', () => {
     expect(screen.queryByTestId('lane-status-analysis')).toBeNull();
   });
 
-  it('shows the AI switch above the lanes, and switches it off: masi asked for the AI alone, the lanes say why they stop', async () => {
+  it('shows the AI switch above the lanes, and switches it off: masi asked for the AI alone, the lanes shown off and not to be switched', async () => {
     vi.mocked(api.fetchMasiLanes).mockResolvedValue(lanes());
+    // masi's answer: the AI off, each lane still set on - the switch leaves the lanes' own settings alone
     vi.mocked(api.patchMasiLanes).mockResolvedValue(lanes({ aiReady: false, ai: { on: false } }));
     render(<LaneSwitches />);
     const box = await screen.findByRole('checkbox', { name: AI_LABEL, checked: true });
@@ -115,9 +116,82 @@ describe('LaneSwitches', () => {
       await screen.findByRole('checkbox', { name: AI_LABEL, checked: false }),
     ).toHaveAccessibleDescription(AI_OFF_WORDS);
     expect(AI_OFF_WORDS).toBe('off: no AI call at all; the lanes and every manual AI action stop');
-    // a switched-on lane says why it does not run: the AI's switch, not the key
+    // both lanes set on, yet shown off and not to be switched while the AI is off
+    for (const lane of [analysisBox(), matchingBox()]) {
+      expect(lane).not.toBeChecked();
+      expect(lane).toBeDisabled();
+    }
+    // each lane's own note stays beside it: the AI's switch stops it, not the key
     expect(analysisBox()).toHaveAccessibleDescription('not running: the AI is switched off');
+    expect(status('matching')).toHaveTextContent('not running: the AI is switched off');
+    // the lanes' boxes disabled under it, the keyboard's focus stays on the AI's own box
+    expect(box).toHaveFocus();
     expect(screen.getByRole('status')).toHaveTextContent(`AI ${AI_OFF_WORDS}`);
+  });
+
+  it('the AI off: each lane shown off and not to be switched whatever it is set to, a lane set off described by the AI', async () => {
+    // the matching lane set on, the analysis lane set off - masi keeps both while the AI is off
+    vi.mocked(api.fetchMasiLanes).mockResolvedValue(
+      lanes({ analysis: off, aiReady: false, ai: { on: false } }),
+    );
+    render(<LaneSwitches />);
+    await screen.findByRole('checkbox', { name: AI_LABEL, checked: false });
+    expect(matchingBox()).not.toBeChecked();
+    expect(matchingBox()).toBeDisabled();
+    expect(matchingBox()).toHaveAccessibleDescription('not running: the AI is switched off');
+    expect(analysisBox()).not.toBeChecked();
+    expect(analysisBox()).toBeDisabled();
+    // a lane set off says nothing of itself: why its box is not to be switched is the AI's own words
+    expect(screen.queryByTestId('lane-status-analysis')).toBeNull();
+    expect(analysisBox()).toHaveAccessibleDescription(AI_OFF_WORDS);
+    // a click on a lane's box asks masi nothing
+    await userEvent.click(matchingBox());
+    expect(api.patchMasiLanes).not.toHaveBeenCalled();
+  });
+
+  it('the AI on: each lane to be switched, shown as it is set - a lane set off stays off', async () => {
+    vi.mocked(api.fetchMasiLanes).mockResolvedValue(lanes({ matching: off }));
+    render(<LaneSwitches />);
+    await screen.findByRole('checkbox', { name: AI_LABEL, checked: true });
+    expect(analysisBox()).toBeChecked();
+    expect(analysisBox()).toBeEnabled();
+    expect(matchingBox()).not.toBeChecked();
+    expect(matchingBox()).toBeEnabled();
+    expect(analysisBox()).not.toHaveAccessibleDescription();
+    expect(matchingBox()).not.toHaveAccessibleDescription();
+  });
+
+  it('switched off and on again, the lanes follow the AI: off and disabled, then each as it is set, the focus on the AI', async () => {
+    vi.mocked(api.fetchMasiLanes).mockResolvedValue(lanes({ matching: off }));
+    vi.mocked(api.patchMasiLanes)
+      .mockResolvedValueOnce(lanes({ matching: off, aiReady: false, ai: { on: false } }))
+      .mockResolvedValueOnce(lanes({ matching: off }));
+    render(<LaneSwitches />);
+    const box = await screen.findByRole('checkbox', { name: AI_LABEL, checked: true });
+    await userEvent.click(box);
+    await screen.findByRole('checkbox', { name: AI_LABEL, checked: false });
+    expect(analysisBox()).not.toBeChecked();
+    expect(analysisBox()).toBeDisabled();
+    expect(matchingBox()).toBeDisabled();
+    expect(box).toHaveFocus();
+    await userEvent.click(box);
+    await screen.findByRole('checkbox', { name: AI_LABEL, checked: true });
+    // back as masi kept them: the analysis lane on, the matching lane off - both to be switched
+    expect(analysisBox()).toBeChecked();
+    expect(analysisBox()).toBeEnabled();
+    expect(matchingBox()).not.toBeChecked();
+    expect(matchingBox()).toBeEnabled();
+    expect(box).toHaveFocus();
+    // only the AI's switch was asked: never a lane's
+    expect(vi.mocked(api.patchMasiLanes).mock.calls).toEqual([[{ ai: false }], [{ ai: true }]]);
+  });
+
+  it("groups the lanes under the AI's switch, named by it: a screen reader hears whose they are", async () => {
+    vi.mocked(api.fetchMasiLanes).mockResolvedValue(lanes());
+    render(<LaneSwitches />);
+    const group = await screen.findByRole('group', { name: AI_LABEL });
+    expect(within(group).getAllByRole('checkbox')).toEqual([analysisBox(), matchingBox()]);
+    expect(within(group).queryByRole('checkbox', { name: AI_LABEL })).toBeNull();
   });
 
   it('switches the AI on again', async () => {
@@ -131,11 +205,18 @@ describe('LaneSwitches', () => {
     ).not.toHaveAccessibleDescription();
   });
 
-  it('shows no AI switch from a masi that answers none', async () => {
-    vi.mocked(api.fetchMasiLanes).mockResolvedValue(lanes({ ai: undefined }));
+  it('shows no AI switch from a masi that answers none: the lanes on their own, as before it', async () => {
+    vi.mocked(api.fetchMasiLanes).mockResolvedValue(lanes({ matching: off, ai: undefined }));
+    vi.mocked(api.patchMasiLanes).mockResolvedValue(lanes({ ai: undefined }));
     render(<LaneSwitches />);
     await screen.findByRole('checkbox', { name: ANALYSIS, checked: true });
     expect(screen.queryByRole('checkbox', { name: AI_LABEL })).toBeNull();
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(analysisBox()).toBeEnabled();
+    expect(matchingBox()).not.toBeChecked();
+    await userEvent.click(matchingBox());
+    expect(api.patchMasiLanes).toHaveBeenCalledExactlyOnceWith({ matching: true });
+    expect(await screen.findByRole('checkbox', { name: MATCHING, checked: true })).toBeEnabled();
   });
 
   it('says a failed load and a failed switch, the lane as it was', async () => {
