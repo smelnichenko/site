@@ -2718,6 +2718,39 @@ export function patchMasiLanes(
   return masiSend('/lanes', 'PATCH', lanes, 'switch the AI lanes');
 }
 
+/**
+ * One AI budget: the value in force, the deployment's, whether the web UI's setting is the one in force, and what was
+ * spent against it (today, or this month for the month's).
+ */
+export interface MasiBudget {
+  value: number;
+  configured: number;
+  set: boolean;
+  spent: number;
+}
+
+/** The AI budgets: the day's and the month's USD, and each capped purpose's share of the day. */
+export interface MasiAiBudget {
+  daily: MasiBudget;
+  monthly: MasiBudget;
+  shares: Record<string, MasiBudget>;
+}
+
+/** A change to the budgets: a value sets one, null clears it (the deployment's stands again); one left out is left. */
+export interface MasiAiBudgetChange {
+  daily?: number | null;
+  monthly?: number | null;
+  shares?: Record<string, number | null>;
+}
+
+export function fetchMasiAiBudget(signal?: AbortSignal): Promise<MasiAiBudget> {
+  return masiSend('/ai-budget', 'GET', undefined, 'load the AI budget', signal);
+}
+
+export function patchMasiAiBudget(change: MasiAiBudgetChange): Promise<MasiAiBudget> {
+  return masiSend('/ai-budget', 'PATCH', change, 'save the AI budget');
+}
+
 export function patchMasiSource(
   id: number,
   patch: { cron?: string; enabled?: boolean; configJson?: string },
