@@ -206,9 +206,9 @@ export default function MasiDashboard() {
           </span>
           {data.llm.keyed === false && <span className="status-badge error">no API key</span>}
           {data.llm.keyed !== false && !data.llm.enabled && (
-            <span className="masi-note masi-note-warning" role="status">
+            <output className="masi-note masi-note-warning">
               AI switched off: no call to Anthropic. <Link to="/masi/sources">Switch it on</Link>
-            </span>
+            </output>
           )}
           {data.tuningPausedUntil && (
             <span className="status-badge action">

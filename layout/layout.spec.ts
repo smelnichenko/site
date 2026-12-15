@@ -1723,7 +1723,8 @@ for (const width of [360, 1366]) {
             ...rect(b),
             labelHeight: (b.closest('label') as HTMLElement).getBoundingClientRect().height,
             color: getComputedStyle(b.closest('label') as HTMLElement).color,
-            inGroup: !!b.closest('[role="group"]'),
+            // the group a <fieldset>: its role its own, no attribute
+            inGroup: !!b.closest('fieldset'),
           })),
           rows: rows.map(rect),
           rowNotes: rows.map((r) =>

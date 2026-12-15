@@ -182,9 +182,9 @@ export default function LaneSwitches() {
       )}
       {/* the lanes hang under the AI's switch, a group named by it: a screen reader on a lane's box hears whose it is */}
       {aiShown ? (
-        <div className="masi-ai-lanes" role="group" aria-labelledby={aiNameId}>
+        <fieldset className="masi-ai-lanes" aria-labelledby={aiNameId}>
           {laneRows}
-        </div>
+        </fieldset>
       ) : (
         laneRows
       )}
