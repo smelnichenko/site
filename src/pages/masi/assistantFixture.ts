@@ -74,7 +74,6 @@ function app(
   sentAt: string,
   how: MasiTimelineApplication['how'],
   groups: MasiTimelineGroup[],
-  contact: MasiTimelineApplication['contact'] = NOBODY,
 ): MasiTimelineApplication {
   return {
     number,
@@ -85,10 +84,18 @@ function app(
     matchScore,
     sentAt,
     how,
-    contact,
+    contact: NOBODY,
     groups,
     eventsLeftOut: 0,
   };
+}
+
+/** An application whose posting named a contact. */
+function withContact(
+  application: MasiTimelineApplication,
+  contact: MasiTimelineApplication['contact'],
+): MasiTimelineApplication {
+  return { ...application, contact };
 }
 
 const form = (applyUrl: string) => ({
@@ -170,42 +177,44 @@ export const applications: MasiTimelineApplication[] = [
       ),
     ],
   ),
-  app(
-    2,
-    'Northwind Systems',
-    'Backend Engineer (Kotlin)',
-    91,
-    '2026-09-02T06:10:00Z',
-    mail('anna.example@northwind.example'),
-    [
-      group(
-        0,
-        'INTERVIEW_BOOKED',
-        '2026-10-01T10:00:00Z',
-        [
-          ev('2026-09-01T13:20:00Z', 'POSTING_APPEARED'),
-          ev('2026-09-02T06:10:00Z', 'APPLIED'),
-          ev('2026-09-09T11:40:00Z', 'MESSAGE_RECEIVED'),
-          ev('2026-09-10T08:00:00Z', 'BOOKED', { booking: northwindIntro }),
-          ev('2026-09-16T07:00:00Z', 'HELD', { booking: northwindIntro }),
-          ev('2026-09-22T10:15:00Z', 'INVITED'),
-          ev('2026-09-23T07:30:00Z', 'BOOKED', { booking: northwindInterview }),
-        ],
-        { next: true },
-      ),
-      group(
-        1,
-        'OFFER',
-        '2026-10-20T13:00:00Z',
-        [
-          ev('2026-10-01T10:00:00Z', 'HELD', { booking: northwindInterview }),
-          ev('2026-10-08T09:00:00Z', 'MESSAGE_RECEIVED'),
-          ev('2026-10-20T13:00:00Z', 'OFFER', { note: 'Written offer, an answer by 9 Nov' }),
-          ev('2026-11-06T09:00:00Z', 'PLANNED', { planned: true, booking: northwindOfferCall }),
-        ],
-        { from: true },
-      ),
-    ],
+  withContact(
+    app(
+      2,
+      'Northwind Systems',
+      'Backend Engineer (Kotlin)',
+      91,
+      '2026-09-02T06:10:00Z',
+      mail('anna.example@northwind.example'),
+      [
+        group(
+          0,
+          'INTERVIEW_BOOKED',
+          '2026-10-01T10:00:00Z',
+          [
+            ev('2026-09-01T13:20:00Z', 'POSTING_APPEARED'),
+            ev('2026-09-02T06:10:00Z', 'APPLIED'),
+            ev('2026-09-09T11:40:00Z', 'MESSAGE_RECEIVED'),
+            ev('2026-09-10T08:00:00Z', 'BOOKED', { booking: northwindIntro }),
+            ev('2026-09-16T07:00:00Z', 'HELD', { booking: northwindIntro }),
+            ev('2026-09-22T10:15:00Z', 'INVITED'),
+            ev('2026-09-23T07:30:00Z', 'BOOKED', { booking: northwindInterview }),
+          ],
+          { next: true },
+        ),
+        group(
+          1,
+          'OFFER',
+          '2026-10-20T13:00:00Z',
+          [
+            ev('2026-10-01T10:00:00Z', 'HELD', { booking: northwindInterview }),
+            ev('2026-10-08T09:00:00Z', 'MESSAGE_RECEIVED'),
+            ev('2026-10-20T13:00:00Z', 'OFFER', { note: 'Written offer, an answer by 9 Nov' }),
+            ev('2026-11-06T09:00:00Z', 'PLANNED', { planned: true, booking: northwindOfferCall }),
+          ],
+          { from: true },
+        ),
+      ],
+    ),
     { named: true, name: 'Anna Example', email: 'anna.example@northwind.example' },
   ),
   app(
@@ -234,41 +243,43 @@ export const applications: MasiTimelineApplication[] = [
       ),
     ],
   ),
-  app(
-    4,
-    'Bluefin Payments',
-    'Senior Software Engineer, Payments',
-    88,
-    '2026-09-16T06:45:00Z',
-    form('https://jobs.lever.example/bluefin/7f3a2c'),
-    [
-      group(
-        0,
-        'REPLIED',
-        '2026-09-29T08:20:00Z',
-        [
-          ev('2026-09-15T14:05:00Z', 'POSTING_APPEARED'),
-          ev('2026-09-16T06:45:00Z', 'APPLIED'),
-          ev('2026-09-29T08:20:00Z', 'MESSAGE_RECEIVED', {
-            note: 'Shortlisted, a call next week',
-          }),
-        ],
-        { next: true },
-      ),
-      group(
-        1,
-        'INTERVIEW_HELD',
-        '2026-10-21T07:00:00Z',
-        [
-          ev('2026-10-01T06:50:00Z', 'BOOKED', { booking: bluefinScreen }),
-          ev('2026-10-06T11:00:00Z', 'HELD', { booking: bluefinScreen }),
-          ev('2026-10-13T12:30:00Z', 'BOOKED', { booking: bluefinInterview }),
-          ev('2026-10-21T07:00:00Z', 'HELD', { booking: bluefinInterview }),
-          ev('2026-10-28T08:00:00Z', 'MESSAGE_SENT', { note: 'Follow-up after the interview' }),
-        ],
-        { from: true },
-      ),
-    ],
+  withContact(
+    app(
+      4,
+      'Bluefin Payments',
+      'Senior Software Engineer, Payments',
+      88,
+      '2026-09-16T06:45:00Z',
+      form('https://jobs.lever.example/bluefin/7f3a2c'),
+      [
+        group(
+          0,
+          'REPLIED',
+          '2026-09-29T08:20:00Z',
+          [
+            ev('2026-09-15T14:05:00Z', 'POSTING_APPEARED'),
+            ev('2026-09-16T06:45:00Z', 'APPLIED'),
+            ev('2026-09-29T08:20:00Z', 'MESSAGE_RECEIVED', {
+              note: 'Shortlisted, a call next week',
+            }),
+          ],
+          { next: true },
+        ),
+        group(
+          1,
+          'INTERVIEW_HELD',
+          '2026-10-21T07:00:00Z',
+          [
+            ev('2026-10-01T06:50:00Z', 'BOOKED', { booking: bluefinScreen }),
+            ev('2026-10-06T11:00:00Z', 'HELD', { booking: bluefinScreen }),
+            ev('2026-10-13T12:30:00Z', 'BOOKED', { booking: bluefinInterview }),
+            ev('2026-10-21T07:00:00Z', 'HELD', { booking: bluefinInterview }),
+            ev('2026-10-28T08:00:00Z', 'MESSAGE_SENT', { note: 'Follow-up after the interview' }),
+          ],
+          { from: true },
+        ),
+      ],
+    ),
     { named: true, name: 'Jonas Sample', email: null },
   ),
   app(
@@ -295,20 +306,22 @@ export const applications: MasiTimelineApplication[] = [
       ),
     ],
   ),
-  app(
-    6,
-    'Tartu Robotics',
-    'Embedded Software Engineer',
-    null,
-    '2026-10-06T09:15:00Z',
-    mail('jobs@tartu-robotics.example'),
-    [
-      group(1, 'SENT', '2026-10-06T09:15:00Z', [
-        ev('2026-10-05T06:00:00Z', 'POSTING_APPEARED'),
-        ev('2026-10-06T09:15:00Z', 'APPLIED'),
-        ev('2026-10-14T16:00:00Z', 'NOTE', { note: 'Asked a friend there about the team' }),
-      ]),
-    ],
+  withContact(
+    app(
+      6,
+      'Tartu Robotics',
+      'Embedded Software Engineer',
+      null,
+      '2026-10-06T09:15:00Z',
+      mail('jobs@tartu-robotics.example'),
+      [
+        group(1, 'SENT', '2026-10-06T09:15:00Z', [
+          ev('2026-10-05T06:00:00Z', 'POSTING_APPEARED'),
+          ev('2026-10-06T09:15:00Z', 'APPLIED'),
+          ev('2026-10-14T16:00:00Z', 'NOTE', { note: 'Asked a friend there about the team' }),
+        ]),
+      ],
+    ),
     { named: true, name: null, email: 'jobs@tartu-robotics.example' },
   ),
   app(

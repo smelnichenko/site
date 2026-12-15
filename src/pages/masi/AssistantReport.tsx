@@ -222,7 +222,7 @@ function Figures({
               <th scope="row">{r[0]}</th>
               {r.slice(1).map((cell, i) => (
                 // positional: the columns are the header's
-                <td key={i} className="masi-num">
+                <td key={head[i + 1] || i} className="masi-num">
                   {typeof cell === 'number' ? cell.toLocaleString('en-GB') : cell}
                 </td>
               ))}
@@ -288,7 +288,7 @@ function ByMonth({ a }: Readonly<{ a: MasiAssistantReport }>) {
   ): [string, ...ReactNode[]] => [
     label,
     ...mine.map((m) => m[key]),
-    ...(two ? [change(mine[mine.length - 1][key], mine[mine.length - 2][key])] : []),
+    ...(two ? [change(mine.at(-1)?.[key] ?? 0, mine.at(-2)?.[key] ?? 0)] : []),
   ];
   const market = (
     label: string,
@@ -296,7 +296,7 @@ function ByMonth({ a }: Readonly<{ a: MasiAssistantReport }>) {
   ): [string, ...ReactNode[]] => [
     label,
     ...months.map((m) => m[key]),
-    ...(two ? [percent(months[months.length - 1][key], months[months.length - 2][key])] : []),
+    ...(two ? [percent(months.at(-1)?.[key] ?? 0, months.at(-2)?.[key] ?? 0)] : []),
   ];
   return (
     <>

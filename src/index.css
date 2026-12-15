@@ -2566,6 +2566,7 @@ a.muted,
   font-size: inherit;
   font-weight: normal;
   color: inherit;
+  min-width: 9rem;
 }
 .masi-report-figures tbody .masi-report-group th {
   padding-top: 20px;
@@ -2596,9 +2597,6 @@ a.muted,
 .masi-report-figures thead th,
 .masi-report-figures td {
   white-space: nowrap;
-}
-.masi-report-figures tbody th {
-  min-width: 9rem;
 }
 .masi-report-charts {
   grid-template-columns: 1fr;
