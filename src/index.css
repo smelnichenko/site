@@ -1081,6 +1081,20 @@ a.card-title {
   border-bottom-color: var(--accent, #2563eb);
   font-weight: 600;
 }
+/* under the tabs, what stops every AI call: a line of its own across the page, in the note's colours, read from
+   anywhere in masi (two classes: over .masi-note's inline box, which comes later in this sheet) */
+.masi-note.masi-ai-banner {
+  font-weight: 600;
+  display: block;
+  padding: 8px 12px;
+  margin: 0 0 1rem;
+  font-size: 1rem;
+}
+/* the cost tile's own alarm, first in it: the tile's figures read as healthy without it */
+.masi-tile-alert {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
 .masi-tiles .masi-tile {
   display: flex;
   flex-direction: column;

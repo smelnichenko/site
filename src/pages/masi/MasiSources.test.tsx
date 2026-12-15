@@ -162,6 +162,9 @@ beforeEach(() => {
     gmailReady: false,
     linkedinReady: false,
   });
+  // the lanes unread unless a test answers them: the tabs' banner and the switches each ask
+  vi.mocked(api.fetchMasiLanes).mockReset();
+  vi.mocked(api.fetchMasiLanes).mockReturnValue(new Promise(() => {}));
 });
 
 describe('MasiSources', () => {
@@ -683,7 +686,7 @@ describe('MasiSources', () => {
 
   it('carries the AI lanes switches: a lane switched off on the page is asked of masi', async () => {
     const lane = { on: true, deployed: true, set: null, pausedUntil: null, pause: null };
-    vi.mocked(api.fetchMasiLanes).mockResolvedValueOnce({
+    vi.mocked(api.fetchMasiLanes).mockResolvedValue({
       analysis: lane,
       matching: lane,
       aiReady: true,

@@ -165,6 +165,24 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/** The account's refusal as the operator reads it, red: what is wrong, since when, and that no AI runs. */
+export function accountWords(
+  account: { reason: string; since: string } | null | undefined,
+): string {
+  if (!account) return '';
+  const since = formatDateTime(account.since);
+  switch (account.reason) {
+    case 'NO_CREDIT':
+      return `Out of funds: the Anthropic account has no credit (since ${since}). No AI runs.`;
+    case 'KEY_REFUSED':
+      return `API key refused: Anthropic does not accept masi's key (since ${since}). No AI runs.`;
+    case 'NOT_PERMITTED':
+      return `Access refused: Anthropic does not let masi's key use the API (since ${since}). No AI runs.`;
+    default:
+      return `The Anthropic account refused masi (since ${since}). No AI runs.`;
+  }
+}
+
 /** A pause's words, its time to come after them: a limit is reached until it renews, a refusal is asked again. */
 const PAUSE_WORDS: Record<string, string> = {
   DAY_LIMIT: 'daily limit reached until',

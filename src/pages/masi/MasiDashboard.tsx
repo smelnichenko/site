@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchMasiDashboard, MasiDashboard as Dashboard } from '../../services/api';
 import MasiNav from '../../components/MasiNav';
-import { badgeClass, errorMessage, formatDateTime, formatUsd, noteClass } from './format';
+import {
+  accountWords,
+  badgeClass,
+  errorMessage,
+  formatDateTime,
+  formatUsd,
+  noteClass,
+} from './format';
 import MasiTable from '../../components/MasiTable';
 import FigureLink, { Tied } from './FigureLink';
 import { SEPARATOR } from './figureLinks';
@@ -166,6 +173,16 @@ export default function MasiDashboard() {
     data.llm.dailyBudget > 0 ? Math.round((data.llm.today / data.llm.dailyBudget) * 100) : 0;
   const monthPct =
     data.llm.monthlyBudget > 0 ? Math.round((data.llm.month / data.llm.monthlyBudget) * 100) : 0;
+  // what keeps the AI from running, said above the figures: a zero spend reads as healthy otherwise
+  const refused = accountWords(data.llm.account);
+  const canRun = data.llm.keyed !== false && data.llm.enabled;
+  const lanesOff = data.llm.analysisOn === false && data.llm.matchingOn === false;
+  const breakdown = Object.entries(data.llm.monthByPurpose)
+    .filter(([, v]) => v > 0)
+    .map(([k, v]) => `${k.toLowerCase()} ${formatUsd(v)}`)
+    .join(' · ');
+  // "nothing spent" only says all is well when the AI can run and a lane would spend
+  const nothing = !refused && canRun && !lanesOff ? 'nothing spent this month' : '';
   return (
     <div className="masi">
       <MasiNav />
@@ -190,24 +207,34 @@ export default function MasiDashboard() {
           </span>
         </Link>
         <div className="card masi-tile" data-testid="cost-tile">
+          {refused && (
+            <span className="masi-note masi-note-error masi-tile-alert" role="alert">
+              {refused}
+            </span>
+          )}
           <span className="stat-value">{formatUsd(data.llm.today)}</span>
           <span className="stat-label">LLM cost today (UTC day)</span>
           <span className="muted">
             {dayPct} % of {formatUsd(data.llm.dailyBudget)} · month {formatUsd(data.llm.month)} (
             {monthPct} % of {formatUsd(data.llm.monthlyBudget)})
           </span>
-          <span className="muted" data-testid="cost-breakdown">
-            {Object.entries(data.llm.monthByPurpose)
-              .filter(([, v]) => v > 0)
-              .map(([k, v]) => `${k.toLowerCase()} ${formatUsd(v)}`)
-              .join(' · ') || 'nothing spent this month'}
-            {data.llm.averagePackageCostMonth !== null &&
-              ` · ${formatUsd(data.llm.averagePackageCostMonth)} per package`}
-          </span>
+          {(breakdown || nothing || data.llm.averagePackageCostMonth !== null) && (
+            <span className="muted" data-testid="cost-breakdown">
+              {breakdown || nothing}
+              {data.llm.averagePackageCostMonth !== null &&
+                ` · ${formatUsd(data.llm.averagePackageCostMonth)} per package`}
+            </span>
+          )}
           {data.llm.keyed === false && <span className="status-badge error">no API key</span>}
           {data.llm.keyed !== false && !data.llm.enabled && (
             <output className="masi-note masi-note-warning">
               AI switched off: no call to Anthropic. <Link to="/masi/sources">Switch it on</Link>
+            </output>
+          )}
+          {canRun && lanesOff && (
+            <output className="masi-note masi-note-warning">
+              AI lanes off: nothing runs automatically.{' '}
+              <Link to="/masi/sources">Lane switches</Link>
             </output>
           )}
           {data.tuningPausedUntil && (
