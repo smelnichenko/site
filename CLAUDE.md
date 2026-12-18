@@ -112,7 +112,7 @@ Backend gate: `monitor.chat.e2e-enabled` env (per chat-service). When off, ciphe
 
 ## Production server (Nginx)
 
-Multi-stage Docker (`Dockerfile`): Node 22 builder → `nginx:alpine` runtime. The runtime image runs as the `nginx` user on port 8080 (rootless container).
+Multi-stage Docker (`Dockerfile`): Node 26 builder → `nginx:alpine` runtime. The runtime image runs as the `nginx` user on port 8080 (rootless container).
 
 `nginx.conf.template` is rendered at container start by `docker-entrypoint.sh` via `envsubst`:
 
@@ -134,14 +134,14 @@ ENV VITE_GIT_HASH=${GIT_HASH}
 ENV VITE_BUILD_TIME=${BUILD_TIME}
 ```
 
-Woodpecker passes `GIT_HASH=$CI_COMMIT_SHA` and a Bash-generated `BUILD_TIME` at Kaniko `--build-arg`.
+Woodpecker passes `GIT_HASH=$CI_COMMIT_SHA` and a Bash-generated `BUILD_TIME` as BuildKit build args.
 
 ## Conventions specific to this service
 
 - Routing assumes the backend permission set; if you add a new route, add it to `App.tsx` with the right `permission` and update `CLAUDE.md` here.
 - All REST calls go through `services/api.ts` so DTO types are centralized — don't `fetch()` from components directly.
 - The OIDC code is intentionally minimal/manual; if you find yourself wanting a library, first check whether the missing feature is silent token refresh (see `oidcClient.refreshToken`).
-- Keycloak realm changes (claims, scopes, redirect URIs) are made in the `schnappy/keycloak-theme` repo's realm export and applied via `task deploy:keycloak-clients`.
+- Keycloak realm changes (roles, clients, scopes) are made in `schnappy/ops`, `deploy/ansible/playbooks/setup-keycloak-clients.yml`, and applied with `task deploy:keycloak-clients`. The realm JSON in platform's `schnappy-auth` chart only reaches a fresh realm.
 
 ## Full Infrastructure Docs
 
