@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MasiScope } from '../../services/api';
@@ -29,6 +29,12 @@ function scope(over: Partial<MasiScope> = {}): MasiScope {
 
 const EVERY = 'Every country masi collects for';
 const THESE = 'Only these';
+const SAME = 'The same countries as jobs';
+
+/** The choice of one list's countries. */
+function list(name: 'Jobs' | 'Companies' | 'People') {
+  return within(screen.getByRole('group', { name }));
+}
 
 function open() {
   renderAt('/masi/settings', '/masi/settings', <MasiSettings />);
@@ -69,7 +75,8 @@ describe('MasiSettings', () => {
       scope({ jobCountries: ['LV'], jobsFollowList: false, remote: 'ONLY', saved: true }),
     );
     open();
-    await userEvent.click(await screen.findByRole('radio', { name: THESE }));
+    await screen.findByRole('button', { name: 'Save' });
+    await userEvent.click(list('Jobs').getByRole('radio', { name: THESE }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Estonia' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Only remote jobs' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -85,6 +92,59 @@ describe('MasiSettings', () => {
     // a change after it is not saved yet
     await userEvent.click(screen.getByRole('checkbox', { name: 'Estonia' }));
     expect(screen.queryByText('Saved')).not.toBeInTheDocument();
+  });
+
+  it('shows no countries under companies and people while they follow the jobs', async () => {
+    open();
+    await screen.findByRole('button', { name: 'Save' });
+    for (const name of ['Companies', 'People'] as const) {
+      expect(list(name).getByRole('radio', { name: SAME })).toBeChecked();
+      expect(list(name).queryByRole('checkbox')).not.toBeInTheDocument();
+    }
+  });
+
+  it('gives companies and people countries of their own', async () => {
+    vi.mocked(api.saveMasiScope).mockResolvedValue(
+      scope({
+        saved: true,
+        companyCountries: ['LV'],
+        companiesSameAsJobs: false,
+        personCountries: ['EE'],
+        peopleSameAsJobs: false,
+      }),
+    );
+    open();
+    await screen.findByRole('button', { name: 'Save' });
+    await userEvent.click(list('Companies').getByRole('radio', { name: THESE }));
+    await userEvent.click(list('Companies').getByRole('checkbox', { name: 'Estonia' }));
+    await userEvent.click(list('People').getByRole('radio', { name: THESE }));
+    await userEvent.click(list('People').getByRole('checkbox', { name: 'Latvia' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved');
+    expect(api.saveMasiScope).toHaveBeenCalledWith({
+      jobCountries: null,
+      remote: 'ALSO',
+      companyCountries: ['LV'],
+      personCountries: ['EE'],
+    });
+    expect(list('Companies').getByRole('checkbox', { name: 'Latvia' })).toBeChecked();
+    expect(list('People').getByRole('checkbox', { name: 'Latvia' })).not.toBeChecked();
+  });
+
+  it.each([
+    ['Companies', 'companies'],
+    ['People', 'people'],
+  ] as const)('refuses no country at all for %s', async (name, word) => {
+    open();
+    await screen.findByRole('button', { name: 'Save' });
+    await userEvent.click(list(name).getByRole('radio', { name: THESE }));
+    await userEvent.click(list(name).getByRole('checkbox', { name: 'Estonia' }));
+    await userEvent.click(list(name).getByRole('checkbox', { name: 'Latvia' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(`Pick at least one country for ${word}.`);
+    expect(api.saveMasiScope).not.toHaveBeenCalled();
+    await userEvent.click(list(name).getByRole('radio', { name: SAME }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('goes back to every country, and leaves the countries of companies and people as they are', async () => {
@@ -114,11 +174,12 @@ describe('MasiSettings', () => {
 
   it('refuses no country at all without asking masi', async () => {
     open();
-    await userEvent.click(await screen.findByRole('radio', { name: THESE }));
+    await screen.findByRole('button', { name: 'Save' });
+    await userEvent.click(list('Jobs').getByRole('radio', { name: THESE }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Estonia' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Latvia' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Pick at least one country.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Pick at least one country for jobs.');
     expect(api.saveMasiScope).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Latvia' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

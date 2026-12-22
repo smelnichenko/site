@@ -97,7 +97,7 @@ const PAGES: Array<{ name: string; path: string; ready: string; drawn: Drawn; wi
       path: '/masi/settings',
       ready: '.masi-settings form',
       widths: [360, 390, 1366],
-      drawn: { '.masi-settings-countries label': [6, 'Netherlands'] },
+      drawn: { '.masi-settings-countries label': [12, 'Netherlands'] },
     },
     {
       name: "the countries masi collects for, an admin's",

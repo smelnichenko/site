@@ -1617,15 +1617,15 @@ const marketCountries: MasiMarketCountry[] = EU.map(([code, name, places]) => ({
   ready: code !== 'GR',
   places: code === 'GR' ? 0 : places,
 }));
-/** A user who picked for themselves, of six countries on. */
+/** A user who picked for themselves, of six countries on: for jobs, and others for people. */
 const scope: MasiScope = {
   jobCountries: ['EE', 'FI', 'LV'],
   jobsFollowList: false,
   remote: 'ALSO',
   companyCountries: ['EE', 'FI', 'LV'],
   companiesSameAsJobs: true,
-  personCountries: ['EE', 'FI', 'LV'],
-  peopleSameAsJobs: true,
+  personCountries: ['EE', 'FI'],
+  peopleSameAsJobs: false,
   saved: true,
   available: ['DE', 'EE', 'FI', 'LV', 'NL', 'SE'].map((code) => ({
     code,
