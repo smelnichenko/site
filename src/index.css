@@ -713,7 +713,8 @@ a.card-title {
   background: #b8d4f0;
 }
 
-.btn-small:disabled {
+.btn-small:disabled,
+.btn-small[aria-disabled='true'] {
   opacity: 0.6;
   cursor: not-allowed;
 }

@@ -25,6 +25,9 @@ function consequence(c: MasiMarketCountry): string {
     : `Turn ${c.name} on? masi asks the boards for its jobs from the next run on, and users can pick it. Its own sources stay off until you switch them on, on the Sources page.`;
 }
 
+/** What takes the focus the moment it is drawn: a country's question, and its button once that is answered. */
+const focused = (el: HTMLElement | null) => el?.focus();
+
 /**
  * The countries masi collects jobs for, for admins: every EU country, on or off, the ones on first. A change is confirmed
  * in the country's own row, which says what it does.
@@ -32,6 +35,9 @@ function consequence(c: MasiMarketCountry): string {
 export default function MasiAdmin() {
   const [countries, setCountries] = useState<MasiMarketCountry[] | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
+  /** The country last asked about: its button takes the focus back once its question is answered. */
+  const [last, setLast] = useState<string | null>(null);
+  /** The list not read, or why the country asked about was not switched, said in its row. */
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,17 +53,18 @@ export default function MasiAdmin() {
   }, []);
 
   async function flip(c: MasiMarketCountry) {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
       const next = await switchMasiMarketCountry(c.code, !c.on);
       setCountries((all) => all?.map((o) => (o.code === next.code ? next : o)) ?? null);
       setSaid(`${next.name} is ${next.on ? 'on' : 'off'}`);
+      setAsked((a) => (a === c.code ? null : a)); // not another country's question, asked meanwhile
     } catch (e: unknown) {
       setError(errorMessage(e, `${c.name} was not switched`));
     } finally {
       setBusy(false);
-      setAsked(null);
     }
   }
 
@@ -74,7 +81,7 @@ export default function MasiAdmin() {
         <div className="card-header">
           <h2 className="card-title">Countries masi collects jobs for</h2>
         </div>
-        {error && (
+        {error && !countries && (
           <p className={noteClass('ERROR')} role="alert">
             {error}
           </p>
@@ -91,12 +98,18 @@ export default function MasiAdmin() {
                   <Switch
                     country={c}
                     asked={asked === c.code}
+                    last={last === c.code}
                     busy={busy}
+                    error={error}
                     onAsk={() => {
                       setAsked(c.code);
+                      setLast(c.code);
+                      setError(null);
                       setSaid('');
                     }}
-                    onCancel={() => setAsked(null)}
+                    onCancel={() => {
+                      if (!busy) setAsked(null);
+                    }}
                     onConfirm={() => void flip(c)}
                   />
                 )}
@@ -113,20 +126,35 @@ export default function MasiAdmin() {
 interface SwitchProps {
   country: MasiMarketCountry;
   asked: boolean;
+  last: boolean;
   busy: boolean;
+  error: string | null;
   onAsk: () => void;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-/** A country's button; once pressed, what it does and the two buttons that confirm it or leave it. */
-function Switch({ country, asked, busy, onAsk, onCancel, onConfirm }: Readonly<SwitchProps>) {
+/**
+ * A country's button; once pressed, what it does and the two buttons that confirm it or leave it. While masi is asked they
+ * are aria-disabled, never disabled: a disabled button drops the keyboard's focus.
+ */
+function Switch({
+  country,
+  asked,
+  last,
+  busy,
+  error,
+  onAsk,
+  onCancel,
+  onConfirm,
+}: Readonly<SwitchProps>) {
   const act = country.on ? 'Turn off' : 'Turn on';
   if (!asked) {
     return (
       <button
         type="button"
         className="btn-small"
+        ref={last ? focused : undefined}
         aria-label={`${act} ${country.name}`}
         onClick={onAsk}
       >
@@ -136,16 +164,23 @@ function Switch({ country, asked, busy, onAsk, onCancel, onConfirm }: Readonly<S
   }
   return (
     <div className="masi-country-asked">
-      <p>{consequence(country)}</p>
+      <p ref={focused} tabIndex={-1}>
+        {consequence(country)}
+      </p>
+      {error && (
+        <p className={noteClass('ERROR')} role="alert">
+          {error}
+        </p>
+      )}
       <button
         type="button"
         className={`btn-small ${country.on ? 'btn-danger' : 'btn-primary'}`}
-        disabled={busy}
+        aria-disabled={busy}
         onClick={onConfirm}
       >
         {act} {country.name}
       </button>
-      <button type="button" className="btn-small" disabled={busy} onClick={onCancel}>
+      <button type="button" className="btn-small" aria-disabled={busy} onClick={onCancel}>
         Cancel
       </button>
     </div>

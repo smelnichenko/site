@@ -59,15 +59,18 @@ export default function MasiSettings() {
   function change(next: Partial<Draft>) {
     setDraft({ ...draft, ...next });
     setSaid('');
+    setError(null);
   }
 
   async function save(s: MasiScope) {
+    if (saving) return;
     if (!draft.every && draft.picked.length === 0) {
       setError('Pick at least one country.');
       return;
     }
     setSaving(true);
     setError(null);
+    setSaid('');
     try {
       const saved = await saveMasiScope({
         jobCountries: draft.every ? null : draft.picked,
@@ -100,7 +103,7 @@ export default function MasiSettings() {
               void save(scope);
             }}
           >
-            <fieldset>
+            <fieldset disabled={saving}>
               <legend>Countries</legend>
               <label>
                 <input
@@ -140,7 +143,7 @@ export default function MasiSettings() {
                 ))}
               </div>
             </fieldset>
-            <fieldset>
+            <fieldset disabled={saving}>
               <legend>Remote jobs open to these countries</legend>
               {REMOTE.map(({ value, label }) => (
                 <label key={value}>
@@ -159,7 +162,7 @@ export default function MasiSettings() {
               stay in your review queue.
             </p>
             <div className="masi-budget-actions">
-              <button type="submit" className="btn-small btn-primary" disabled={saving}>
+              <button type="submit" className="btn-small btn-primary" aria-disabled={saving}>
                 Save
               </button>
               <output className="muted">{said}</output>

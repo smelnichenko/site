@@ -120,6 +120,8 @@ describe('MasiSettings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Pick at least one country.');
     expect(api.saveMasiScope).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Latvia' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it("says masi's words when a save is refused, and keeps what was picked", async () => {
@@ -130,6 +132,30 @@ describe('MasiSettings', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Latvia (LV) is off');
     expect(screen.getByRole('radio', { name: 'No remote jobs' })).toBeChecked();
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+
+  it('takes no change while a save runs, and saves once', async () => {
+    let answer!: (s: MasiScope) => void;
+    vi.mocked(api.saveMasiScope).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    open();
+    const save = await screen.findByRole('button', { name: 'Save' });
+    await userEvent.click(save);
+    await userEvent.click(save);
+    expect(screen.getByRole('radio', { name: 'No remote jobs' })).toBeDisabled();
+    expect(save).toHaveFocus();
+    answer(scope({ saved: true }));
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'No remote jobs' })).toBeEnabled();
+    expect(api.saveMasiScope).toHaveBeenCalledTimes(1);
+    // a save that fails after one that did not: the refusal alone
+    vi.mocked(api.saveMasiScope).mockRejectedValue(new Error('masi is away'));
+    await userEvent.click(save);
+    expect(await screen.findByRole('alert')).toHaveTextContent('masi is away');
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument();
   });
 
   it('says why there is no form when the countries could not be read', async () => {
