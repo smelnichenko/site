@@ -36,7 +36,7 @@ src/
     masi/MasiSources, masi/MasiSourceDetail (JOBS — /masi/sources, /masi/sources/:id, /masi/sources/key/:key: the sources a page at a time with each "Show"'s count, one source alone, by id or by key)
     masi/MasiCalendar, masi/MasiActivity    (JOBS — /masi/calendar, /masi/activity: bookings and day counts, the activity log)
     masi/MasiReports, masi/MasiReportDetail (JOBS — /masi/reports, /masi/reports/:id: stored weekly/monthly/period reports, a period's asked for on the list; the assistant's part (AssistantReport); live stats over a date range)
-    masi/MasiSettings                       (JOBS — /masi/settings: the user's own countries and remote choice, which the job list and the AI matching follow)
+    masi/MasiSettings                       (JOBS — /masi/settings: the countries the user's lists of jobs, companies and people show, and the remote choice; the AI matching follows the jobs')
     masi/MasiAdmin                          (MANAGE_USERS — /masi/admin: the countries masi collects jobs for, on or off)
     Chess                                   (PLAY — PvP + AI)
     Game                                    (PLAY — Godot iframe)
