@@ -2802,6 +2802,70 @@ a.muted,
   padding: 4px 8px;
   font: inherit;
 }
+.masi-settings fieldset {
+  border: 0;
+  margin: 0 0 16px;
+}
+.masi-settings legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.masi-settings label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.masi-settings input[type='radio'],
+.masi-settings input[type='checkbox'] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+/* the countries to pick, under the choice they belong to: as many columns as fit */
+.masi-settings-countries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0 16px;
+  padding-left: 26px;
+}
+.masi-countries {
+  list-style: none;
+}
+.masi-countries li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 60px;
+  padding: 8px 0;
+  border-bottom: 1px solid #eee;
+}
+.masi-countries li > div:first-child {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-width: 0;
+}
+.masi-countries li > div:first-child > span:first-child {
+  flex: 0 0 8rem;
+}
+.masi-countries .btn-small {
+  min-width: 88px;
+  min-height: 44px;
+}
+/* the question takes the row's whole width, under the country it is of */
+.masi-country-asked {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.masi-country-asked p {
+  flex: 1 0 100%;
+}
 .masi-budget-actions {
   display: flex;
   flex-wrap: wrap;

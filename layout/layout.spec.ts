@@ -92,6 +92,20 @@ const PAGES: Array<{ name: string; path: string; ready: string; drawn: Drawn; wi
         '.masi-terms dd:first-of-type': [1, '80,000–110,000 EUR / year'],
       },
     },
+    {
+      name: "the user's own countries, some picked",
+      path: '/masi/settings',
+      ready: '.masi-settings form',
+      widths: [360, 390, 1366],
+      drawn: { '.masi-settings-countries label': [6, 'Netherlands'] },
+    },
+    {
+      name: "the countries masi collects for, an admin's",
+      path: '/masi/admin',
+      ready: '.masi-countries',
+      widths: [360, 390, 1366],
+      drawn: { '.masi-countries li': [27, 'not ready'], '.masi-countries button': [25] },
+    },
     { name: 'jobs', path: '/masi/jobs', ready: 'table', drawn: { 'tbody tr': [3, UNBROKEN_PART] } },
     {
       name: "the overview, production's sources counted and the ones wanting a look listed",

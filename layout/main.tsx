@@ -10,6 +10,8 @@ import '../src/index.css';
 import { LoadingProvider } from '../src/contexts/LoadingProvider';
 import MonitorConfig from '../src/pages/MonitorConfig';
 import RssFeedDetail from '../src/pages/RssFeedDetail';
+import { AuthContext, type AuthContextType } from '../src/contexts/AuthContext';
+import MasiAdmin from '../src/pages/masi/MasiAdmin';
 import MasiCalendar from '../src/pages/masi/MasiCalendar';
 import MasiCompanyDetail from '../src/pages/masi/MasiCompanyDetail';
 import MasiCv from '../src/pages/masi/MasiCv';
@@ -21,6 +23,7 @@ import MasiListings from '../src/pages/masi/MasiListings';
 import MasiPackages from '../src/pages/masi/MasiPackages';
 import MasiPersonDetail from '../src/pages/masi/MasiPersonDetail';
 import MasiPersons from '../src/pages/masi/MasiPersons';
+import MasiSettings from '../src/pages/masi/MasiSettings';
 import MasiSources from '../src/pages/masi/MasiSources';
 import MasiSourceDetail, { MasiSourceByKey } from '../src/pages/masi/MasiSourceDetail';
 import MasiDashboard from '../src/pages/masi/MasiDashboard';
@@ -28,6 +31,8 @@ import MasiReportDetail from '../src/pages/masi/MasiReportDetail';
 import MasiReports from '../src/pages/masi/MasiReports';
 
 const path = new URLSearchParams(location.search).get('path') ?? '/masi/cv';
+/** An admin's session: what the tab bar reads of it. */
+const admin = { hasPermission: () => true } as unknown as AuthContextType;
 const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
@@ -36,6 +41,15 @@ if (root) {
         <main className="container">
           <Routes>
             <Route path="/masi" element={<MasiDashboard />} />
+            <Route path="/masi/settings" element={<MasiSettings />} />
+            <Route
+              path="/masi/admin"
+              element={
+                <AuthContext value={admin}>
+                  <MasiAdmin />
+                </AuthContext>
+              }
+            />
             <Route path="/masi/calendar" element={<MasiCalendar />} />
             <Route path="/masi/companies/:id" element={<MasiCompanyDetail />} />
             <Route path="/masi/cv" element={<MasiCv />} />
