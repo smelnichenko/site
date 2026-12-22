@@ -112,7 +112,7 @@ export default function MasiSettings() {
                   checked={draft.every}
                   onChange={() => change({ every: true })}
                 />
-                Every country masi collects for
+                <span>Every country masi collects for</span>
               </label>
               <label>
                 <input
@@ -121,7 +121,7 @@ export default function MasiSettings() {
                   checked={!draft.every}
                   onChange={() => change({ every: false })}
                 />
-                Only these
+                <span>Only these</span>
               </label>
               <div className="masi-settings-countries">
                 {byName(scope.available).map(({ code, name }) => (
