@@ -3433,3 +3433,61 @@ export function generateMasiReport(kind: 'WEEKLY' | 'MONTHLY', day?: string): Pr
 export function generateMasiPeriodReport(from: string, to: string): Promise<MasiReport> {
   return masiSend('/reports/generate', 'POST', { from, to }, 'generate the report');
 }
+
+/** How a user's scope counts jobs that can be done remotely: beside those on site, alone, or not at all. */
+export type MasiRemoteChoice = 'ALSO' | 'ONLY' | 'OFF';
+
+/**
+ * The caller's own scope as it applies now. `jobsFollowList`: no countries chosen, so every country on applies, one turned
+ * on later included. A companies or people list "same as jobs" follows the jobs' one. `available`: the countries on.
+ */
+export interface MasiScope {
+  jobCountries: string[];
+  jobsFollowList: boolean;
+  remote: MasiRemoteChoice;
+  companyCountries: string[];
+  companiesSameAsJobs: boolean;
+  personCountries: string[];
+  peopleSameAsJobs: boolean;
+  saved: boolean;
+  available: Array<{ code: string; name: string }>;
+}
+
+/** The caller's new scope, whole: null countries follow the list (jobs) or the jobs' countries (companies, people). */
+export interface MasiScopeChange {
+  jobCountries: string[] | null;
+  remote: MasiRemoteChoice;
+  companyCountries: string[] | null;
+  personCountries: string[] | null;
+}
+
+export function fetchMasiScope(signal?: AbortSignal): Promise<MasiScope> {
+  return masiGet('/me/scope', signal, 'load your countries');
+}
+
+export function saveMasiScope(change: MasiScopeChange): Promise<MasiScope> {
+  return masiSend('/me/scope', 'PUT', change, 'save your countries');
+}
+
+/**
+ * An EU country as an admin sees it: whether masi collects for it now, ever did, and may be asked to (`ready`: one never
+ * on needs its places in masi first). `changedAt` is null for one never on.
+ */
+export interface MasiMarketCountry {
+  code: string;
+  name: string;
+  on: boolean;
+  everOn: boolean;
+  changedAt: string | null;
+  changedBy: string | null;
+  ready: boolean;
+  places: number;
+}
+
+export function fetchMasiMarketCountries(signal?: AbortSignal): Promise<MasiMarketCountry[]> {
+  return masiGet('/admin/countries', signal, 'load the countries');
+}
+
+export function switchMasiMarketCountry(code: string, on: boolean): Promise<MasiMarketCountry> {
+  return masiSend(`/admin/countries/${code}`, 'PUT', { on }, 'switch the country');
+}

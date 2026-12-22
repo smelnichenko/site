@@ -40,6 +40,8 @@ const MasiSourceByKey = lazy(() =>
 );
 const MasiReports = lazy(() => import('./pages/masi/MasiReports'));
 const MasiActivity = lazy(() => import('./pages/masi/MasiActivity'));
+const MasiSettings = lazy(() => import('./pages/masi/MasiSettings'));
+const MasiAdmin = lazy(() => import('./pages/masi/MasiAdmin'));
 const MasiCalendar = lazy(() => import('./pages/masi/MasiCalendar'));
 const MasiReportDetail = lazy(() => import('./pages/masi/MasiReportDetail'));
 
@@ -377,6 +379,22 @@ function App() {
                 element={
                   <ProtectedRoute permission="JOBS">
                     <MasiSourceByKey />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/masi/settings"
+                element={
+                  <ProtectedRoute permission="JOBS">
+                    <MasiSettings />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/masi/admin"
+                element={
+                  <ProtectedRoute permission="MANAGE_USERS">
+                    <MasiAdmin />
                   </ProtectedRoute>
                 }
               />

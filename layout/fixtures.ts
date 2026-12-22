@@ -17,11 +17,13 @@ import type {
   MasiActivity,
   MasiJob,
   MasiListingRow,
+  MasiMarketCountry,
   MasiMatch,
   MasiPackage,
   MasiPackageSend,
   MasiDashboard,
   MasiReport,
+  MasiScope,
   MasiSendPreview,
   MasiSource,
   MasiSourceCounts,
@@ -1571,6 +1573,66 @@ const SWITCHES = {
   allowedHosts: ['cv.ee', 'cvkeskus.ee', 'api.github.com', 'boards.greenhouse.io', 'api.lever.co'],
 };
 
+/** masi's names for the EU's countries, as its list answers them. */
+const EU: ReadonlyArray<[code: string, name: string, places: number]> = [
+  ['AT', 'Austria', 17_312],
+  ['BE', 'Belgium', 2_709],
+  ['BG', 'Bulgaria', 5_256],
+  ['HR', 'Croatia', 6_756],
+  ['CY', 'Cyprus', 615],
+  ['CZ', 'Czechia', 21_330],
+  ['DK', 'Denmark', 1_440],
+  ['EE', 'Estonia', 4_812],
+  ['FI', 'Finland', 1_071],
+  ['FR', 'France', 34_935],
+  ['DE', 'Germany', 10_944],
+  ['GR', 'Greece', 13_586],
+  ['HU', 'Hungary', 3_155],
+  ['IE', 'Ireland', 867],
+  ['IT', 'Italy', 7_896],
+  ['LV', 'Latvia', 6_521],
+  ['LT', 'Lithuania', 21_702],
+  ['LU', 'Luxembourg', 642],
+  ['MT', 'Malta', 68],
+  ['NL', 'Netherlands', 2_501],
+  ['PL', 'Poland', 42_905],
+  ['PT', 'Portugal', 3_400],
+  ['RO', 'Romania', 16_743],
+  ['SK', 'Slovakia', 2_927],
+  ['SI', 'Slovenia', 6_035],
+  ['ES', 'Spain', 8_132],
+  ['SE', 'Sweden', 2_276],
+];
+const ON = new Map([
+  ['EE', '2026-11-05T10:00:00Z'],
+  ['LV', '2026-12-22T14:50:00Z'],
+]);
+const marketCountries: MasiMarketCountry[] = EU.map(([code, name, places]) => ({
+  code,
+  name,
+  on: ON.has(code),
+  everOn: ON.has(code) || code === 'FI',
+  changedAt: ON.get(code) ?? (code === 'FI' ? '2026-12-20T08:00:00Z' : null),
+  changedBy: null,
+  ready: code !== 'GR',
+  places: code === 'GR' ? 0 : places,
+}));
+/** A user who picked for themselves, of six countries on. */
+const scope: MasiScope = {
+  jobCountries: ['EE', 'FI', 'LV'],
+  jobsFollowList: false,
+  remote: 'ALSO',
+  companyCountries: ['EE', 'FI', 'LV'],
+  companiesSameAsJobs: true,
+  personCountries: ['EE', 'FI', 'LV'],
+  peopleSameAsJobs: true,
+  saved: true,
+  available: ['DE', 'EE', 'FI', 'LV', 'NL', 'SE'].map((code) => ({
+    code,
+    name: EU.find(([c]) => c === code)?.[1] ?? code,
+  })),
+};
+
 export function answer(url: URL): Answer | undefined {
   if (!url.pathname.startsWith('/api/masi')) {
     return monitorAnswer(url.pathname.replace(/^\/api/, ''));
@@ -1578,6 +1640,8 @@ export function answer(url: URL): Answer | undefined {
   const path = url.pathname.replace(/^\/api\/masi/, '');
   const q = url.searchParams;
   const routes: Array<[RegExp, () => Answer]> = [
+    [/^\/me\/scope$/, () => ({ status: 200, body: scope })],
+    [/^\/admin\/countries$/, () => ({ status: 200, body: marketCountries })],
     [/^\/cv$/, () => ({ status: 200, body: cv })],
     [/^\/cv\/versions$/, () => ({ status: 200, body: versions })],
     [/^\/cv\/translation$/, () => ({ status: 404, body: { error: 'none since masi started' } })],
