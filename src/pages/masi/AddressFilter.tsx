@@ -1,0 +1,197 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { fetchMasiAddresses, type MasiAddressSuggestion } from '../../services/api';
+import type { AddressChoice } from './address';
+import AddressDistance from './AddressDistance';
+import { errorMessage } from './format';
+
+interface Found {
+  items: MasiAddressSuggestion[];
+  total: number;
+}
+
+/** What a typed text may mean, read a page at a time: `more` adds the next page. */
+function useSuggestions(q: string) {
+  const [asked, setAsked] = useState({ q, page: 0 });
+  const [found, setFound] = useState<Found | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (asked.q !== q) setAsked({ q, page: 0 });
+
+  useEffect(() => {
+    if (!asked.q) return undefined;
+    const controller = new AbortController();
+    fetchMasiAddresses(asked.q, asked.page, controller.signal)
+      .then((p) => {
+        setFound((before) => ({
+          items: asked.page > 0 && before ? [...before.items, ...p.content] : p.content,
+          total: p.totalElements,
+        }));
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) setError(errorMessage(e, 'Failed to find the address'));
+      });
+    return () => controller.abort();
+  }, [asked]);
+
+  return { found, error, more: () => setAsked({ q: asked.q, page: asked.page + 1 }) };
+}
+
+/** One line of the list. The keys are the field's (aria-activedescendant): a line takes no focus of its own. */
+function Option({
+  id,
+  active,
+  onPick,
+  children,
+}: Readonly<{ id: string; active: boolean; onPick: () => void; children: ReactNode }>) {
+  return (
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
+    <div
+      id={id}
+      role="option"
+      aria-selected={active}
+      onMouseDown={(e) => e.preventDefault()} // the focus stays in the field: leaving it closes the list
+      onClick={onPick}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** The field: a town, a postcode, a street or an address typed, and what it may mean under it to choose from. */
+function AddressField({
+  id,
+  onChoose,
+}: Readonly<{ id?: string; onChoose: (chosen: MasiAddressSuggestion) => void }>) {
+  const [typed, setTyped] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const list = useId();
+  const { found, error, more } = useSuggestions(typed.trim());
+  const items = found?.items ?? [];
+  const hasMore = items.length < (found?.total ?? 0);
+  const last = items.length - (hasMore ? 0 : 1);
+  const shown = open && typed.trim() !== '' && (found !== null || error !== null);
+
+  useEffect(() => {
+    if (shown) document.getElementById(`${list}-${active}`)?.scrollIntoView({ block: 'nearest' });
+  }, [shown, list, active]);
+
+  function pick(i: number) {
+    if (i < items.length) onChoose(items[i]);
+    else if (hasMore) more();
+  }
+
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (shown) setActive(Math.min(last, Math.max(0, active + (e.key === 'ArrowDown' ? 1 : -1))));
+      setOpen(true);
+    } else if (shown && e.key === 'Enter') {
+      e.preventDefault(); // the highlighted one, not the form's search
+      pick(active);
+    } else if (shown && e.key === 'Escape') {
+      e.preventDefault();
+      setOpen(false);
+    }
+  }
+
+  return (
+    <div className="masi-address">
+      <input
+        id={id}
+        type="text"
+        role="combobox"
+        aria-label="Place"
+        aria-autocomplete="list"
+        aria-expanded={shown}
+        aria-controls={list}
+        aria-activedescendant={shown && items.length > 0 ? `${list}-${active}` : undefined}
+        autoComplete="off"
+        placeholder="town, postcode, street…"
+        value={typed}
+        onChange={(e) => {
+          setTyped(e.target.value);
+          setActive(0);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={onKeyDown}
+      />
+      {shown && (
+        <div className="masi-address-list">
+          {error && (
+            <div className="error" role="alert">
+              {error}
+            </div>
+          )}
+          {!error && items.length === 0 && <div className="muted">No place matches.</div>}
+          <div id={list} role="listbox" aria-label="Places">
+            {items.map((s, i) => (
+              <Option
+                key={`${s.name}|${s.what}|${s.where}`}
+                id={`${list}-${i}`}
+                active={i === active}
+                onPick={() => pick(i)}
+              >
+                {s.name}
+                <span className="muted">
+                  {' - '}
+                  {s.what ? `${s.what}, ${s.where}` : s.where}
+                </span>
+              </Option>
+            ))}
+            {hasMore && (
+              <Option
+                id={`${list}-${items.length}`}
+                active={active === items.length}
+                onPick={() => pick(items.length)}
+              >
+                more…
+              </Option>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The address filter of the jobs, the companies and the people (ops plan 115): a place typed and chosen, then the list
+ * in it or within a distance of it; taken off like the lists' other filters. `id`: the field's, for a label of the page.
+ */
+export default function AddressFilter({
+  address,
+  id,
+}: Readonly<{ address: AddressChoice; id?: string }>) {
+  const box = useRef<HTMLDivElement>(null);
+  /** The control just used has gone: the focus goes to the one in its place, not to the top of the page. */
+  const moved = useRef(false);
+
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    box.current?.querySelector<HTMLElement>('select, input')?.focus();
+  }, [address.words]);
+
+  function choose(chosen: MasiAddressSuggestion | null) {
+    moved.current = true;
+    address.choose(chosen);
+  }
+
+  return (
+    <div className="masi-address-filter" ref={box}>
+      {address.words ? (
+        <>
+          <button type="button" className="status-badge" onClick={() => choose(null)}>
+            {address.words} ×
+          </button>
+          <AddressDistance key={address.words} km={address.km} onChange={address.setKm} />
+        </>
+      ) : (
+        <AddressField id={id} onChoose={choose} />
+      )}
+    </div>
+  );
+}

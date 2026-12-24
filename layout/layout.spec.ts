@@ -1394,7 +1394,7 @@ for (const width of [1366, 1920]) {
     const byName = await columnWidths(page);
     await open(page, '/masi/persons?sort=lastSeenAt,desc', 'text=Kati Kask-Maasikas-Mustikas 1');
     const bySeen = await columnWidths(page);
-    expect(byName).toHaveLength(5);
+    expect(byName).toHaveLength(6);
     byName.forEach((w, i) => expect(Math.abs(w - bySeen[i])).toBeLessThan(1));
     // a long address wraps inside its cell: nothing spills past the table
     const overflow = await page

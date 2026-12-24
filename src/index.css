@@ -1426,6 +1426,67 @@ a.muted,
   min-height: auto;
 }
 
+/* the address filter: a field with what the typed text may mean under it, then the place chosen and how far around it */
+.masi-address-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  max-width: 100%;
+}
+.masi-address {
+  position: relative;
+  width: 26rem;
+  max-width: 100%;
+}
+.masi-address input {
+  width: 100%;
+}
+.masi-address-list {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: 0;
+  right: 0;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #fff;
+}
+.masi-address-list > .muted,
+.masi-address-list [role='option'] {
+  padding: 10px 8px;
+}
+.masi-address-list [role='option'] {
+  cursor: pointer;
+}
+.masi-address-list [role='option']:hover,
+.masi-address-list [aria-selected='true'] {
+  background: #d6e4f0;
+}
+.masi-address-list .error {
+  margin: 0;
+}
+/* the chosen place comes off by a press on it: as tall as the controls beside it, in the page's font */
+.masi-address-filter > .status-badge {
+  min-height: 36px;
+  font-family: inherit;
+  cursor: pointer;
+}
+/* "within 25 km" stays one line on a phone */
+.masi-distance {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  white-space: nowrap;
+}
+.masi-filters .masi-km {
+  width: 5rem;
+}
+/* "on-site", "32 km": on one line or the next, never broken in two */
+.masi-whole {
+  white-space: nowrap;
+}
+
 .masi-match {
   margin: 12px 0;
   padding: 10px 12px;

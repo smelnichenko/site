@@ -9,6 +9,9 @@ import FigureFilterNote from './FigureFilterNote';
 import { figureParams, JOB_EVENTS, SALARY_FIGURES } from './figureLinks';
 import { SortableHeader } from '../../components/SortableHeader';
 import { useUrlSort } from '../../components/sorting';
+import { useAddress } from './address';
+import AddressFilter from './AddressFilter';
+import RowPlaces from './RowPlaces';
 
 const PAGE_SIZE = 50;
 /** The forms of work masi tells apart, as the filter offers them; anything else in the URL is not passed on. */
@@ -27,6 +30,8 @@ function employmentParam(value: string | null): MasiEmploymentType | '' {
 
 /** The orders the page offers; anything else in the URL is not passed on. Newest first is the server's default: no parameter. */
 const BY_MATCH = 'match,desc';
+/** The Location column's order: by its town, by the distance while the list is asked within one. */
+const BY_PLACE = 'location,asc';
 /** The registry's own order, and what the Order menu calls "newest first". */
 const NEWEST_FIRST = 'firstSeenAt,desc';
 
@@ -57,6 +62,9 @@ export default function MasiJobs() {
   const country = (params.get('country') ?? '').toUpperCase();
   const company = params.get('company');
   const { sort, setSort } = useUrlSort(NEWEST_FIRST);
+  const address = useAddress();
+  const order = address.order(sort);
+  const where = address.query;
   const pageNo = pageParam(params.get('page'));
 
   useEffect(() => {
@@ -70,7 +78,8 @@ export default function MasiJobs() {
         employmentType: employmentType || undefined,
         country: country || undefined,
         company: company ? Number(company) : undefined,
-        sort,
+        sort: order,
+        ...where,
         event: figure?.event,
         from: figure?.from,
         to: figure?.to,
@@ -100,7 +109,8 @@ export default function MasiJobs() {
     employmentType,
     country,
     company,
-    sort,
+    order,
+    where,
     figure?.event,
     figure?.from,
     figure?.to,
@@ -204,6 +214,7 @@ export default function MasiJobs() {
             autoCapitalize="characters"
             defaultValue={country}
           />
+          <AddressFilter address={address} />
           <select
             aria-label="Package"
             value={packageStatus}
@@ -220,8 +231,9 @@ export default function MasiJobs() {
           <select aria-label="Order" value={sort} onChange={(e) => setSort(e.target.value)}>
             <option value={NEWEST_FIRST}>newest first</option>
             <option value={BY_MATCH}>best match first</option>
+            {address.km && <option value={BY_PLACE}>nearest first</option>}
             {/* a column header's sort: said, so the menu never claims an order the list is not in */}
-            {sort !== NEWEST_FIRST && sort !== BY_MATCH && (
+            {sort !== NEWEST_FIRST && sort !== BY_MATCH && !(address.km && sort === BY_PLACE) && (
               <option value={sort}>as the column header sorts</option>
             )}
           </select>
@@ -266,7 +278,7 @@ export default function MasiJobs() {
         {page && page.content.length > 0 && (
           <MasiTable
             label="Jobs"
-            columns={['26%', '16%', '14%', '14%', '11%', '8%', '11%']}
+            columns={['22%', '16%', '12%', '20%', '11%', '8%', '11%']}
             minWidth={1000}
           >
             <thead>
@@ -328,10 +340,15 @@ export default function MasiJobs() {
                     <SourceMarks sources={j.sources} />
                   </td>
                   <td>
-                    {j.location ?? ''}
-                    {j.remote && j.remote !== 'UNKNOWN'
-                      ? ` · ${j.remote.toLowerCase().replace('_', '-')}`
-                      : ''}
+                    <RowPlaces
+                      places={j.places}
+                      otherwise={j.location}
+                      after={
+                        j.remote && j.remote !== 'UNKNOWN'
+                          ? j.remote.toLowerCase().replace('_', '-')
+                          : undefined
+                      }
+                    />
                   </td>
                   <td>{formatDate(j.firstSeenAt)}</td>
                   <td className="masi-num">
