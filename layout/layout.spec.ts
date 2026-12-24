@@ -2293,6 +2293,67 @@ for (const width of [360, 1024, 1366, 1920]) {
 }
 
 /**
+ * The pause between a source's requests, under its cap in every row: its word, field and unit on one line, the number and
+ * "none" whole in the field, "cannot be read" whole under it, and nothing in the row cut by it.
+ */
+for (const width of [390, 1024, 1440]) {
+  test(`every source's pause stands whole under its cap, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, '/masi/sources', '.masi-sources-table');
+    const m = await page.evaluate(() => {
+      const box = (e: Element) => e.getBoundingClientRect();
+      const pen = document.createElement('canvas').getContext('2d')!;
+      return {
+        sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        cut: [...document.querySelectorAll('.masi-sources-table td')].filter(
+          (td) => td.scrollWidth > td.clientWidth + 1,
+        ).length,
+        rows: [...document.querySelectorAll('.masi-source-pause')].map((pause) => {
+          const input = pause.querySelector('input')!;
+          const [word, unit] = pause.querySelectorAll(':scope > span:not(.muted)');
+          const style = getComputedStyle(input);
+          pen.font = `${style.fontSize} ${style.fontFamily}`;
+          const words = pen.measureText(input.value || input.placeholder).width;
+          const level = (e: Element) =>
+            box(e).top < box(input).bottom - 5 && box(e).bottom > box(input).top + 5;
+          return {
+            shows: input.value || input.placeholder,
+            unit: unit?.textContent ?? '',
+            fits:
+              words <=
+              input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+            oneLine: level(word) && (!unit || level(unit)),
+            underCap: box(input).top >= box(pause.parentElement!.querySelector('input')!).bottom,
+            height: box(input).height,
+            inCell: box(pause.lastElementChild!).right <= box(pause.closest('td')!).right,
+          };
+        }),
+      };
+    });
+    expect(m.rows, 'a pause in every row').toHaveLength(50);
+    const shown = new Set(m.rows.map((r) => `${r.shows} ${r.unit}`.trim()));
+    for (const pause of ['none', '0.7 s', '1.2 s', '3 s', '12.5 s']) expect(shown).toContain(pause);
+    for (const r of m.rows) {
+      expect(r, r.shows).toMatchObject({ fits: true, oneLine: true, underCap: true, inCell: true });
+      expect(r.height, 'as tall as the other fields').toBeGreaterThanOrEqual(36);
+    }
+    expect(m.cut, 'no cell cut').toBe(0);
+    expect(m.sideways, 'the page never sideways').toBeLessThanOrEqual(0);
+    // the room it takes is not the names': "(SmartRecruiters)" stays one word
+    expect(await brokenWords(page, '.masi-sources-table .link-button')).toEqual([]);
+
+    // one masi cannot read, the page's only one: its words under its field, inside the cell
+    await open(page, '/masi/sources?q=manual', '.masi-source-pause .muted');
+    expect(await brokenWords(page, '.masi-source-pause .muted')).toEqual([]);
+    const [cell, words] = [
+      await boxOf(page, 'td:has(> .masi-source-pause)'),
+      await boxOf(page, '.masi-source-pause .muted'),
+    ];
+    expect(words.right, '"cannot be read" inside its cell').toBeLessThanOrEqual(cell.right);
+  });
+}
+
+/**
  * One source alone reads down as one record on a phone: its health and actions on the first screen, nothing off the
  * side; its name the page's title, beside the way back (a finger target, on one line), which wraps under a long name.
  */
@@ -2318,9 +2379,15 @@ for (const [width, height, id] of [
       viewport: document.documentElement.clientWidth,
     }));
     expect(m.right, 'every field inside the screen').toBeLessThanOrEqual(m.viewport);
+    // "0.7 s between requests": the unit is beside its number, never alone under it
+    const pause = await boxOf(page, '.masi-source-own .masi-source-pause input');
+    const unit = await boxOf(page, '.masi-source-own .masi-source-pause > span');
+    expect(unit.top, "the unit on its field's line").toBeLessThan(pause.bottom);
+    expect(unit.left, 'after it').toBeGreaterThan(pause.right);
     for (const field of [
       '.masi-source-own input[aria-label^="Cron"]',
       '.masi-source-own input[type="number"]',
+      '.masi-source-own .masi-source-pause input',
     ]) {
       expect(
         (await boxOf(page, field)).h,

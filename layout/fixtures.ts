@@ -1302,6 +1302,12 @@ function configOf(id: number, key: string, name: string): string | null {
   return 'dailyRequestCap' in cap ? JSON.stringify(cap) : null;
 }
 
+/** The pauses between a source's requests masi has, in ms: none, whole seconds, tenths, and long ones; one unreadable. */
+const PAUSES = [2000, 0, 700, 1200, 3000, 0, 12500, 1000];
+function pauseOf(id: number, key: string): number | null {
+  return key === 'manual' ? null : PAUSES[id % PAUSES.length];
+}
+
 /** One source of the registry, in the state production had it in. */
 function registrySource(
   id: number,
@@ -1342,6 +1348,7 @@ function registrySource(
     nextRunAt: fires ? new Date(SOURCES_NOW + ((id % 120) + 1) * 60_000).toISOString() : null,
     enabled,
     configJson: key === 'github' ? GITHUB_CONFIG : configOf(id, key, name),
+    minIntervalMs: pauseOf(id, key),
     termsNote: null,
     // a well source a fact flags is degraded, as masi answers it
     health: health === 'OK' && key in FACTS && fires ? 'DEGRADED' : health,

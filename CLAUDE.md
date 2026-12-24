@@ -34,7 +34,7 @@ src/
     masi/MasiCompanies, masi/MasiCompanyDetail (JOBS — /masi/companies, /masi/companies/:id: registry, the register placement, agency, people)
     masi/MasiPersons, masi/MasiPersonDetail (JOBS — /masi/persons, /masi/persons/:id: people and their ties; /masi/contacts redirects here)
     masi/AddressFilter                      (jobs, companies, people by place: a town, a postcode, or a street, town; in it or within km; kept in the page's address by masi/address.ts; the Location column is masi/RowPlaces; masi's docs/search.md is the API)
-    masi/MasiSources, masi/MasiSourceDetail (JOBS — /masi/sources, /masi/sources/:id, /masi/sources/key/:key: the sources a page at a time with each "Show"'s count, one source alone, by id or by key)
+    masi/MasiSources, masi/MasiSourceDetail (JOBS — /masi/sources, /masi/sources/:id, /masi/sources/key/:key: the sources a page at a time with each "Show"'s count, one source alone, by id or by key; each one's cron, requests a day and the pause between them (SourcePause) edited in place)
     masi/MasiCalendar, masi/MasiActivity    (JOBS — /masi/calendar, /masi/activity: bookings and day counts, the activity log)
     masi/MasiReports, masi/MasiReportDetail (JOBS — /masi/reports, /masi/reports/:id: stored weekly/monthly/period reports, a period's asked for on the list; the assistant's part (AssistantReport); live stats over a date range)
     masi/MasiSettings                       (JOBS — /masi/settings: the countries the user's lists of jobs, companies and people show, and the remote choice; the AI matching follows the jobs')

@@ -2784,6 +2784,19 @@ a.muted,
 .masi-source-actions {
   margin-bottom: 12px;
 }
+/* a source's pause between requests: the field among its words, small beside it, on one line; under the cap in the list */
+.masi-source-pause {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.masi-source-pause > span {
+  font-size: 0.85rem;
+}
+.table .masi-source-pause {
+  margin-top: 4px;
+}
 /* the list, then the collection's own panels (cards of their own) a card's gap under it */
 .masi-source-list {
   margin-bottom: 20px;

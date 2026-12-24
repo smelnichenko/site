@@ -928,6 +928,24 @@ describe('api - masi', () => {
     expect(down).toMatchObject({ status: 503, message: 'not available now' });
   });
 
+  it('sends a source its new pause alone, a none (0) and what is no number too', async () => {
+    mockFetch.mockResolvedValue(mockResponse({ id: 9, minIntervalMs: 1200 }));
+    await expect(api.patchMasiSource(9, { minIntervalMs: 1200 })).resolves.toMatchObject({
+      minIntervalMs: 1200,
+    });
+    await api.patchMasiSource(9, { minIntervalMs: 0 });
+    await api.patchMasiSource(9, { minIntervalMs: 'soon' });
+    const calls = mockFetch.mock.calls as Array<[string, RequestInit]>;
+    expect(calls.map(([url, init]) => [url, init.method])).toEqual(
+      Array.from({ length: 3 }, () => ['/api/masi/sources/9', 'PATCH']),
+    );
+    expect(calls.map(([, init]) => init.body)).toEqual([
+      '{"minIntervalMs":1200}',
+      '{"minIntervalMs":0}',
+      '{"minIntervalMs":"soon"}',
+    ]);
+  });
+
   it('drops empty filter values and keeps false and zero', async () => {
     mockFetch.mockResolvedValueOnce(
       mockResponse({ content: [], page: 0, size: 50, totalElements: 0 }),
