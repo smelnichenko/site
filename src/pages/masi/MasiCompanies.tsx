@@ -6,6 +6,9 @@ import { badgeClass, errorMessage, formatDate, pageParam } from './format';
 import MasiTable from '../../components/MasiTable';
 import { SortableHeader } from '../../components/SortableHeader';
 import { useUrlSort } from '../../components/sorting';
+import { isListDown, SEARCH_DOWN, useAddress } from './address';
+import AddressFilter from './AddressFilter';
+import RowPlaces from './RowPlaces';
 
 const PAGE_SIZE = 50;
 
@@ -15,11 +18,16 @@ export default function MasiCompanies() {
   const q = params.get('q') ?? '';
   const { sort, setSort } = useUrlSort('lastSeenAt,desc');
   const status = params.get('status') ?? '';
+  const address = useAddress();
   const hiring = params.get('hiring') === 'true';
   const pageNo = pageParam(params.get('page'));
   const [page, setPage] = useState<Paged<MasiCompany> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Asked by place while masi's search by place is down: its line stands where the rows would. */
+  const [down, setDown] = useState(false);
 
+  const order = address.order(sort);
+  const where = address.query;
   useEffect(() => {
     const controller = new AbortController();
     fetchMasiCompanies(
@@ -29,19 +37,25 @@ export default function MasiCompanies() {
         hiring,
         page: pageNo,
         size: PAGE_SIZE,
-        sort,
+        sort: order,
+        ...where,
       },
       controller.signal,
     )
       .then((p) => {
         setPage(p);
         setError(null);
+        setDown(false);
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(errorMessage(e, 'Failed to load companies'));
+        if (controller.signal.aborted) return;
+        const noSearch = isListDown(e, where);
+        setDown(noSearch);
+        if (noSearch) setPage(null);
+        setError(noSearch ? null : errorMessage(e, 'Failed to load companies'));
       });
     return () => controller.abort();
-  }, [q, status, hiring, pageNo, sort]);
+  }, [q, status, hiring, pageNo, order, where]);
 
   function set(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -77,6 +91,7 @@ export default function MasiCompanies() {
             placeholder="name or registry code…"
             defaultValue={q}
           />
+          <AddressFilter address={address} />
           <select
             aria-label="Status"
             value={status}
@@ -103,12 +118,17 @@ export default function MasiCompanies() {
             {error}
           </div>
         )}
-        {!page && !error && <div className="loading">Loading companies...</div>}
+        {down && (
+          <div className="empty-state" role="alert">
+            {SEARCH_DOWN}
+          </div>
+        )}
+        {!page && !error && !down && <div className="loading">Loading companies...</div>}
         {page?.content.length === 0 && <div className="empty-state">No companies match.</div>}
         {page && page.content.length > 0 && (
           <MasiTable
             label="Companies"
-            columns={['32%', '12%', '12%', '12%', '16%', '16%']}
+            columns={['28%', '12%', '24%', '12%', '12%', '12%']}
             minWidth={900}
           >
             <thead>
@@ -120,7 +140,7 @@ export default function MasiCompanies() {
                   sort={sort}
                   onSort={setSort}
                 />
-                <SortableHeader column="hqCity" label="City" sort={sort} onSort={setSort} />
+                <SortableHeader column="location" label="Location" sort={sort} onSort={setSort} />
                 <SortableHeader column="atsVendor" label="ATS" sort={sort} onSort={setSort} />
                 <SortableHeader column="status" label="Status" sort={sort} onSort={setSort} />
                 <SortableHeader
@@ -139,7 +159,9 @@ export default function MasiCompanies() {
                     {c.blacklisted && <span className="status-badge error"> blacklisted</span>}
                   </td>
                   <td>{c.registryCode ?? ''}</td>
-                  <td>{c.hqCity ?? ''}</td>
+                  <td>
+                    <RowPlaces places={c.places} otherwise={c.hqCity} />
+                  </td>
                   <td>{c.atsVendor ?? ''}</td>
                   <td>
                     <span className={badgeClass(c.status)}>{c.status.toLowerCase()}</span>

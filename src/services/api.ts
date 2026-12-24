@@ -1350,6 +1350,57 @@ export interface Paged<T> {
   totalElements: number;
 }
 
+/**
+ * Where a row of a list is, as its Location column shows it: one of the towns of a job, a company or a person, each once,
+ * the nearest first when the list was asked within a distance.
+ */
+export interface MasiRowPlace {
+  /** Its country's own name for it; null for an address that names no town: a country, a region. */
+  town: string | null;
+  /** The country's English name. */
+  country: string;
+  /**
+   * From the point asked, or the middle of the place asked, to the house or the town's middle. More than was asked where
+   * the edge of a place is what lies within it; null when no distance was asked, and for a town masi holds no point of.
+   */
+  km: number | null;
+}
+
+/**
+ * What a list is asked for by address (ops plan 115), every part of one and the same address: in a place, a postcode, a
+ * street, a house - or within `km` of a place's edge or of a point (`near`). masi answers 503 while its search index is
+ * down, or a country's houses cannot be looked up yet, and to nothing else; 400 to a name two places answer to.
+ */
+export interface MasiAddressQuery {
+  place?: string;
+  postal?: string;
+  street?: string;
+  house?: string;
+  near?: string;
+  km?: string;
+}
+
+/** An address or a part of one, offered while it is typed: what it is, where, and what a list is asked for with it. */
+export interface MasiAddressSuggestion {
+  /** Its country's own name for it, "Tartu linn", "10115", "Luise tn 1" - after the English one typed: "Prague (Praha)". */
+  name: string;
+  /** "country", "region", "municipality", "town", "village", "district", "postcode", "street"; null for a whole address. */
+  what: string | null;
+  /** What tells it from the others of its name: "Holzminden, Germany"; empty for a country. */
+  where: string;
+  /** The former name the text matched, when it is none of today's. */
+  formerName: string | null;
+  /** A place's id: its own, or the one it is in - a postcode's country, a street's too where no town was typed with it. */
+  place: string;
+  /** A postcode's own; a whole address's too, where its register has one. */
+  postal: string | null;
+  /** Null too for a house of a village without streets ("Lhota 12"): the village is its place. */
+  street: string | null;
+  house: string | null;
+  /** Its point, "lat,lon"; null where masi holds none (a whole country's street), and no distance from it can be asked. */
+  near: string | null;
+}
+
 export interface MasiListing {
   id: number;
   sourceId: number;
@@ -1378,6 +1429,8 @@ export interface MasiJob {
   companyId: number | null;
   companyName: string | null;
   location: string | null;
+  /** The towns its location names; none for "Europe". Of a list only: null on the job's own page. */
+  places?: MasiRowPlace[] | null;
   remote: string | null;
   /**
    * The source's own amounts in salaryCurrency per salaryPeriod (hourly and daily pay to the cent). A masi from before
@@ -1490,7 +1543,7 @@ export interface MasiSimilarJob {
   firstSeenAt: string;
 }
 
-export interface MasiJobFilter {
+export interface MasiJobFilter extends MasiAddressQuery {
   status?: 'OPEN' | 'CLOSED' | 'ALL';
   q?: string;
   company?: number;
@@ -1534,6 +1587,8 @@ export interface MasiCompany {
   emtakCode: string | null;
   sizeBand: string | null;
   hqCity: string | null;
+  /** The towns of its registered address and its offices. Of a list only: null on the company's own page. */
+  places?: MasiRowPlace[] | null;
   /** The registered address with its postal code, from the e-Business Register; never a sole trader's. */
   address: string | null;
   tags: string | null;
@@ -1601,6 +1656,8 @@ export interface MasiPerson {
   userNote: string | null;
   firstSeenAt: string;
   lastSeenAt: string;
+  /** The towns of their own address and of the companies they are tied to. Of a list only: null on their own page. */
+  places?: MasiRowPlace[] | null;
   ties: MasiPersonTie[];
   /** Where masi found them, one record each: the person's own page carries it, a list of people does not. */
   found?: MasiPersonFound[];
@@ -1901,11 +1958,22 @@ function query(params: Record<string, string | number | boolean | undefined>): s
   return s ? `?${s}` : '';
 }
 
+/** A read masi refused: its words, and the status that says why. */
+export class MasiReadError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'MasiReadError';
+    this.status = status;
+  }
+}
+
 async function masiGet<T>(path: string, signal?: AbortSignal, what = 'load'): Promise<T> {
   const response = await apiFetch(`${API_BASE}/masi${path}`, { signal });
   if (!response.ok) {
     const data = await readErrorBody(response);
-    throw new Error(data.error || `Failed to ${what}`);
+    throw new MasiReadError(response.status, data.error || `Failed to ${what}`);
   }
   return readJson<T>(response);
 }
@@ -1943,6 +2011,19 @@ export function fetchMasiJobs(
   signal?: AbortSignal,
 ): Promise<Paged<MasiJob>> {
   return masiGet(`/jobs${query({ ...filter })}`, signal, 'load jobs');
+}
+
+/**
+ * What a typed text may mean over every country at once, the likeliest first, a page at a time: a place by its name, a
+ * postcode, a street - once a country, or a town's named after a comma - and a house ("Luise tn 1, Tallinn").
+ */
+export function fetchMasiAddresses(
+  q: string,
+  page: number,
+  size: number,
+  signal?: AbortSignal,
+): Promise<Paged<MasiAddressSuggestion>> {
+  return masiGet(`/addresses/suggest${query({ q, page, size })}`, signal, 'find the address');
 }
 
 /** One board's card for a job, as the listings page shows it: its own title and URL, from when, and until when if it closed. */
@@ -2254,7 +2335,7 @@ export function fetchMasiCompanies(
     page?: number;
     size?: number;
     sort?: string;
-  },
+  } & MasiAddressQuery,
   signal?: AbortSignal,
 ): Promise<Paged<MasiCompany>> {
   return masiGet(`/companies${query({ ...filter })}`, signal, 'load companies');
@@ -2458,7 +2539,7 @@ export function fetchMasiPersons(
     page?: number;
     size?: number;
     sort?: string;
-  },
+  } & MasiAddressQuery,
   signal?: AbortSignal,
 ): Promise<Paged<MasiPerson>> {
   return masiGet(`/persons${query({ ...filter })}`, signal, 'load people');

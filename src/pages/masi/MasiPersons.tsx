@@ -10,6 +10,9 @@ import { firstPictures } from './firstPictures';
 import { byCompany, rolesText } from './people';
 import { SortableHeader } from '../../components/SortableHeader';
 import { useUrlSort } from '../../components/sorting';
+import { isListDown, SEARCH_DOWN, useAddress } from './address';
+import AddressFilter from './AddressFilter';
+import RowPlaces from './RowPlaces';
 
 const PAGE_SIZE = 50;
 
@@ -22,6 +25,7 @@ export default function MasiPersons() {
   const pageNo = pageParam(params.get('page'));
   const q = params.get('q') ?? '';
   const { sort, setSort } = useUrlSort('id,desc');
+  const address = useAddress();
   const agencyOnly = params.get('agency') === 'true';
   const companyParam = params.get('company');
   const company = companyParam ? Number(companyParam) : undefined;
@@ -29,9 +33,13 @@ export default function MasiPersons() {
   const [page, setPage] = useState<Paged<MasiPerson> | null>(null);
   const [pictures, setPictures] = useState<Map<number, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
+  /** Asked by place while masi's search by place is down: its line stands where the rows would. */
+  const [down, setDown] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [viewer, setViewer] = useState<{ pictures: ViewerPicture[]; index: number } | null>(null);
 
+  const order = address.order(sort);
+  const where = address.query;
   useEffect(() => {
     const controller = new AbortController();
     fetchMasiPersons(
@@ -41,23 +49,29 @@ export default function MasiPersons() {
         agency: agencyOnly ? true : undefined,
         page: pageNo,
         size: PAGE_SIZE,
-        sort,
+        sort: order,
+        ...where,
       },
       controller.signal,
     )
       .then(async (p) => {
         setPage(p);
         setError(null);
+        setDown(false);
         const contactIds = p.content
           .map((person) => person.ties.find((t) => t.contactId != null)?.contactId)
           .filter((id): id is number => id != null);
         setPictures(await firstPictures(contactIds, controller.signal));
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(errorMessage(e, 'Failed to load people'));
+        if (controller.signal.aborted) return;
+        const noSearch = isListDown(e, where);
+        setDown(noSearch);
+        if (noSearch) setPage(null);
+        setError(noSearch ? null : errorMessage(e, 'Failed to load people'));
       });
     return () => controller.abort();
-  }, [q, company, agencyOnly, pageNo, sort]);
+  }, [q, company, agencyOnly, pageNo, order, where]);
 
   function setParam(key: string, value: string | null) {
     const next = new URLSearchParams(params);
@@ -115,6 +129,8 @@ export default function MasiPersons() {
           <button type="submit" className="btn-small">
             Search
           </button>
+          <label htmlFor="person-place">Place</label>
+          <AddressFilter address={address} id="person-place" />
           <label className="toggle-label">
             <input
               type="checkbox"
@@ -134,15 +150,25 @@ export default function MasiPersons() {
             {error}
           </div>
         )}
-        {!page && !error && <div className="loading">Loading people...</div>}
+        {down && (
+          <div className="empty-state" role="alert">
+            {SEARCH_DOWN}
+          </div>
+        )}
+        {!page && !error && !down && <div className="loading">Loading people...</div>}
         {page?.content.length === 0 && <div className="empty-state">Nobody matches.</div>}
         {page && page.content.length > 0 && (
-          <MasiTable label="People" columns={['24%', '20%', '30%', '14%', '12%']} minWidth={860}>
+          <MasiTable
+            label="People"
+            columns={['20%', '18%', '18%', '18%', '12%', '14%']}
+            minWidth={1000}
+          >
             <thead>
               <tr>
                 <SortableHeader column="nameNorm" label="Name" sort={sort} onSort={setSort} />
                 <SortableHeader column="emailNorm" label="Address" sort={sort} onSort={setSort} />
                 <SortableHeader column="companies" label="Companies" sort={sort} onSort={setSort} />
+                <SortableHeader column="location" label="Location" sort={sort} onSort={setSort} />
                 <SortableHeader column="lastSeenAt" label="Seen" sort={sort} onSort={setSort} />
                 <SortableHeader
                   column="doNotContact"
@@ -228,6 +254,9 @@ export default function MasiPersons() {
                           <span className="muted">{rolesText(c.roles)}</span>
                         </div>
                       ))}
+                  </td>
+                  <td>
+                    <RowPlaces places={p.places} />
                   </td>
                   <td>{formatDateTime(p.lastSeenAt)}</td>
                   <td>

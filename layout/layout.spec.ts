@@ -1394,7 +1394,7 @@ for (const width of [1366, 1920]) {
     const byName = await columnWidths(page);
     await open(page, '/masi/persons?sort=lastSeenAt,desc', 'text=Kati Kask-Maasikas-Mustikas 1');
     const bySeen = await columnWidths(page);
-    expect(byName).toHaveLength(5);
+    expect(byName).toHaveLength(6);
     byName.forEach((w, i) => expect(Math.abs(w - bySeen[i])).toBeLessThan(1));
     // a long address wraps inside its cell: nothing spills past the table
     const overflow = await page
@@ -2344,27 +2344,323 @@ for (const [width, height, id] of [
   });
 }
 
-/** The list's header on a phone: the counts on a line of their own under the title, whole, never pressed against it. */
-for (const width of [360, 375]) {
-  test(`the Sources page's header wraps whole, at ${width} px`, async ({ page }) => {
+/**
+ * The list's header on a phone: the title and the counts on one line while both fit whole, a gap between them, else the
+ * counts on a line of their own under the title. The width it turns at is the words' own in the font of the machine that
+ * draws them (375 px held both on a desktop's Cantarell, never on the CI image's fonts): measured here, not assumed.
+ */
+for (const fits of [false, true]) {
+  test(`the Sources page's header wraps whole: ${fits ? 'just wide' : 'a little too narrow'} for one line`, async ({
+    page,
+  }) => {
+    const width = 390;
     await page.setViewportSize({ width, height: 800 });
     await open(page, '/masi/sources', '.masi-sources-table');
+    const COUNTS = '.masi-sources-card > .card-header > .muted';
+    const roomy = await boxOf(page, '.masi-sources-card > .card-header');
+    const words =
+      (await textLines(page, '.masi-sources-card .card-title')).width +
+      (await textLines(page, COUNTS)).width;
+    const turns = width - (roomy.w - (words + 16)); // the page this wide holds the title, the gap and the counts exactly
+    await page.setViewportSize({ width: Math.round(turns) + (fits ? 2 : -2), height: 800 });
+
     const header = await boxOf(page, '.masi-sources-card > .card-header');
     const title = await boxOf(page, '.masi-sources-card .card-title');
-    const counts = await boxOf(page, '.masi-sources-card > .card-header > .muted');
-    // the premise: the title's words, the gap and the counts' words are wider than the header - however the boxes are
-    // squeezed, they cannot share a line whole
-    const titleText = await textLines(page, '.masi-sources-card .card-title');
-    const countsText = await textLines(page, '.masi-sources-card > .card-header > .muted');
-    expect(titleText.width + 16 + countsText.width, 'too wide for one line').toBeGreaterThan(
-      header.w,
-    );
-    expect(countsText.lines, 'the counts on one line').toBe(1);
-    expect(counts.top, 'the counts under the title').toBeGreaterThanOrEqual(title.bottom);
+    const counts = await boxOf(page, COUNTS);
+    if (fits) {
+      expect(counts.top, 'the counts beside the title').toBeLessThan(title.bottom);
+      expect(counts.left - title.right, 'never pressed against it').toBeGreaterThanOrEqual(16);
+    } else {
+      expect(counts.top, 'the counts under the title').toBeGreaterThanOrEqual(title.bottom);
+    }
+    expect((await textLines(page, COUNTS)).lines, 'the counts on one line').toBe(1);
     expect(counts.right, 'inside the card').toBeLessThanOrEqual(header.right + 1);
-    expect(await brokenWords(page, '.masi-sources-card > .card-header > .muted')).toEqual([]);
+    expect(await brokenWords(page, COUNTS)).toEqual([]);
     expect(counts.h, 'the counts on one line').toBeLessThan(30);
   });
+}
+
+/** The app under its top bar, with nine links or four, and an e-mail. */
+async function openApp(page: Page, links: 4 | 9, email = 'firstname.lastname@example.com') {
+  await page.route('**/api/**', (route) => {
+    const a = answer(new URL(route.request().url()));
+    return route.fulfill({ status: a?.status ?? 204, json: a?.body ?? {} });
+  });
+  const asked = new URLSearchParams({ app: '1', links: String(links), email, path: '/masi/jobs' });
+  await page.goto(`/?${asked.toString()}`);
+  await page.locator('main table').waitFor();
+}
+
+/** The top bar as drawn: what is wrong with it, and its measures. */
+async function topBar(page: Page) {
+  return page.evaluate(() => {
+    const box = (e: Element) => e.getBoundingClientRect();
+    const name = (e: Element) => e.textContent.trim() || 'the logo';
+    const textLines = (e: Element) => {
+      const words = document.createRange();
+      words.selectNodeContents(e);
+      return new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size;
+    };
+    const view = document.documentElement.clientWidth;
+    const links = [...document.querySelectorAll('.header .nav a')];
+    const email = document.querySelector('.header-username')!;
+    const logout = document.querySelector('.header .btn-logout')!;
+    const logo = document.querySelector('.header-logo')!;
+    const parts = [...links, logo, email, logout];
+    const level = (a: DOMRect, b: DOMRect) => a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const faults: string[] = [];
+    if (document.documentElement.scrollWidth > view) faults.push('the page scrolls sideways');
+    parts.forEach((e, i) => {
+      const r = box(e);
+      if (r.left < 0 || r.right > view) faults.push(`${name(e)} past the screen`);
+      const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!e.contains(at)) faults.push(`${name(e)} covered`);
+      for (const other of parts.slice(i + 1)) {
+        const o = box(other);
+        const wide = Math.min(r.right, o.right) - Math.max(r.left, o.left);
+        if (wide > 0.5 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 0.5) {
+          faults.push(`${name(e)} over ${name(other)}`);
+        }
+      }
+    });
+    if (!parts.some((e) => e !== logo && level(box(e), box(logo)))) {
+      faults.push('a row for the logo alone');
+    }
+    for (const e of [...links, logout]) {
+      if (textLines(e) > 1) faults.push(`${name(e)} broken in two`);
+      if (box(e).height < 44) faults.push(`${name(e)} no finger target`);
+      if (box(e).height > 50) faults.push(`${name(e)} higher than one line`);
+    }
+    // the rows by the links and Logout, each 44 px high: from one to the next, their height and what is between them
+    const tops = [...new Set([...links, logout].map((e) => Math.round(box(e).top)))].sort(
+      (x, y) => x - y,
+    );
+    const close = tops.slice(1).filter((top, i) => top - tops[i] < 44 + 5 && top - tops[i] > 5);
+    if (close.length > 0) faults.push('rows without a gap between them');
+    return {
+      faults,
+      links: links.length,
+      emailLines: textLines(email),
+      emailCut: email.scrollWidth > email.clientWidth + 1 && email.clientWidth > 0,
+      height: Math.round(box(document.querySelector('.header')!).height),
+      logoOffMiddle: Math.abs((box(logo).left + box(logo).right) / 2 - view / 2),
+    };
+  });
+}
+
+/**
+ * The site's own top bar with every link it can have: nothing of it past the screen (it was 1007 px wide on any phone,
+ * the page with it), nothing over another, each link where a finger or a pointer reaches it, a finger's 44 px high and on
+ * one line - "RSS Feeds" broke in two up to 1440 px, and every link with it was as tall as two lines. One row where it
+ * fits, the logo in the middle where the links leave it there.
+ */
+for (const width of [320, 360, 390, 600, 768, 1023, 1024, 1280, 1366, 1440, 1920]) {
+  test(`the top bar holds inside the screen, every link whole and reachable, at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openApp(page, 9);
+    const bar = await topBar(page);
+    expect(bar.links, 'every link the bar can have').toBe(9);
+    expect(bar.faults).toEqual([]);
+    if (width >= 390) expect(bar.emailLines, 'the e-mail on one line').toBe(1);
+    // 76 px: one row of 44 and the bar's own 32; a second row is 50 more
+    if (width >= 1280) expect(bar.height, 'one row').toBeLessThan(80);
+    else if (width >= 768) expect(bar.height, 'two rows at most').toBeLessThan(130);
+    if (width >= 1920) expect(bar.logoOffMiddle, 'the logo in the middle').toBeLessThan(2);
+  });
+}
+
+/**
+ * The same with a user's four links or an admin's nine, and an e-mail of 18 to 64 characters: the logo never has a row for
+ * itself (from 30 characters it had, on every phone), the e-mail breaks where a row cannot hold it and is never cut.
+ */
+for (const width of [320, 360, 390, 428, 768, 900, 1024, 1136, 1440]) {
+  test(`the top bar with a short and a long e-mail, four links and nine, at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const heights: Record<string, number> = {};
+    for (const links of [4, 9] as const) {
+      for (const length of [18, 30, 40, 64]) {
+        const which = `${links} links, ${length} characters`;
+        await openApp(page, links, `${'x'.repeat(length - 12)}@example.com`);
+        const bar = await topBar(page);
+        expect(bar.links, which).toBe(links);
+        expect(bar.faults, which).toEqual([]);
+        expect(bar.emailCut, `${which}: the e-mail cut off`).toBe(false);
+        heights[which] = bar.height;
+        if (links === 4 && length === 18 && width >= 900) {
+          expect(bar.logoOffMiddle, `${which}: the logo in the middle`).toBeLessThan(2);
+        }
+      }
+    }
+    // a long e-mail beside or under the logo costs its own lines (23 px each), never a row more than one
+    for (const links of [4, 9]) {
+      const [short, long] = [
+        heights[`${links} links, 18 characters`],
+        heights[`${links} links, 64 characters`],
+      ];
+      expect(long - short, `${links} links: what the longest e-mail adds`).toBeLessThanOrEqual(75);
+    }
+  });
+}
+
+/** What the filter row and the rows under it hold in every state: nothing cut off, nothing over another, all inside the page. */
+async function filterFaults(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const view = document.documentElement.clientWidth;
+    const say = (e: Element) => `${e.tagName} "${(e.textContent || '').trim().slice(0, 30)}"`;
+    const faults: string[] = [];
+    if (document.documentElement.scrollWidth > view) faults.push('the page scrolls sideways');
+    const controls = [...document.querySelectorAll('.masi-filters :is(input, select, button)')].map(
+      (e) => ({ e, r: e.getBoundingClientRect() }),
+    );
+    controls.forEach(({ e, r }, i) => {
+      if (r.left < 0 || r.right > view) faults.push(`${say(e)} past the page`);
+      for (const other of controls.slice(i + 1)) {
+        const w = Math.min(r.right, other.r.right) - Math.max(r.left, other.r.left);
+        const h = Math.min(r.bottom, other.r.bottom) - Math.max(r.top, other.r.top);
+        if (w > 1 && h > 1) faults.push(`${say(e)} over ${say(other.e)}`);
+      }
+    });
+    for (const e of document.querySelectorAll(
+      '.masi-filters button, .masi-address-list, .masi-address-list *, td, td :not(.sr-only)',
+    )) {
+      if (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) faults.push(`${say(e)} cut off`);
+    }
+    // a placeholder is no box's content: its words measured in the field's own font
+    const pen = document.createElement('canvas').getContext('2d')!;
+    for (const e of document.querySelectorAll<HTMLInputElement>('.masi-address input')) {
+      const style = getComputedStyle(e);
+      pen.font = `${style.fontSize} ${style.fontFamily}`;
+      const room = e.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      if (pen.measureText(e.placeholder).width > room) faults.push('the placeholder cut off');
+    }
+    for (const e of document.querySelectorAll('.masi-address-list [role=option]')) {
+      const r = e.getBoundingClientRect();
+      const at = document.elementFromPoint(r.left + 10, r.top + r.height / 2);
+      if (r.right > view || (r.bottom < window.innerHeight && !e.contains(at))) {
+        faults.push(`${say(e)} covered or past the page`);
+      }
+      if (r.height < 44) faults.push(`${say(e)} no finger target`);
+    }
+    return faults;
+  });
+}
+
+/** A row's last words, "on-site" or "32 km", go to the next line whole: "on-" at the end of one and "site" under it read as two. */
+for (const width of [390, 1366]) {
+  test(`the Location column never breaks "on-site" in two, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    // a town a letter longer in each row: in some of them the line ends inside the word, whatever the font
+    const rows = Array.from({ length: 24 }, (_, i) => ({
+      id: 100 + i,
+      title: `Job ${i}`,
+      companyName: 'Nortal AS',
+      status: 'OPEN',
+      sources: [],
+      remote: 'ON_SITE',
+      places: [{ town: `Tow${'n'.repeat(i + 1)}`, country: 'Latvia', km: null }],
+      firstSeenAt: '2026-09-18T08:00:00Z',
+      reopenedCount: 0,
+    }));
+    await open(page, '/masi/jobs', 'tbody tr', (url) =>
+      url.pathname.endsWith('/masi/jobs')
+        ? { status: 200, body: { content: rows, page: 0, size: 50, totalElements: rows.length } }
+        : undefined,
+    );
+    const words = await page.locator('.masi-whole').evaluateAll((spans) =>
+      spans.map((span) => ({
+        lines: span.getClientRects().length,
+        wrapped:
+          span.getBoundingClientRect().top > span.parentElement!.getBoundingClientRect().top + 10,
+      })),
+    );
+    expect(words).toHaveLength(rows.length);
+    expect(
+      new Set(words.map((w) => w.wrapped)),
+      'the premise: on the line in some, under it in others',
+    ).toEqual(new Set([false, true]));
+    expect(words.filter((w) => w.lines > 1)).toEqual([]);
+  });
+}
+
+/** The address filter (ops plan 115) of the three lists: closed, its suggestions open, a place chosen, then a distance. */
+for (const list of ['jobs', 'companies', 'persons']) {
+  for (const width of [360, 390, 1366]) {
+    test(`${list} by place, every state whole, at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      const { unanswered, errors } = await open(page, `/masi/${list}`, 'tbody tr');
+      expect(await filterFaults(page), 'as it opens').toEqual([]);
+
+      const field = page.getByRole('combobox', { name: 'Place' });
+      await field.fill('Halle');
+      const options = page.locator('.masi-address-list [role=option]');
+      await expect(options).toHaveCount(11); // a page of ten, and "more…"
+      expect(await filterFaults(page), 'the suggestions open').toEqual([]);
+      const [under, over] = [
+        await boxOf(page, '.masi-address-list'),
+        await boxOf(page, '.masi-address input'),
+      ];
+      expect(Math.abs(under.top - over.bottom), 'right under the field').toBeLessThan(2);
+      expect(
+        await page
+          .locator('.masi-address-list')
+          .evaluate((e) => getComputedStyle(e).backgroundColor),
+        'the rows under the list do not show through it',
+      ).toMatch(/^rgb\(/); // see-through is an rgba()
+      await options.filter({ hasText: 'more…' }).click();
+      await expect(options).toHaveCount(12);
+
+      await options.filter({ hasText: 'formerly' }).click();
+      await expect(page.getByLabel('How far')).toBeFocused();
+      expect(await filterFaults(page), 'in the place').toEqual([]);
+
+      await page.getByLabel('How far').selectOption('within');
+      await page.getByLabel('Distance in km').fill('50');
+      await expect(page.locator('td').filter({ hasText: '9.4 km' }).first()).toBeAttached();
+      expect(await filterFaults(page), 'within a distance').toEqual([]);
+      const [far, km] = [await boxOf(page, '.masi-distance select'), await boxOf(page, '.masi-km')];
+      expect(Math.abs(far.top - km.top), '"within 50 km" on one line').toBeLessThan(2);
+      expect(km.left - far.right, 'the number apart from the menu').toBeGreaterThanOrEqual(6);
+      const word = await page.locator('.masi-distance label').evaluate((label) => {
+        const r = document.createRange();
+        r.selectNodeContents(label.lastChild!);
+        return { top: r.getBoundingClientRect().top, left: r.getBoundingClientRect().left };
+      });
+      expect(word.top, 'the word "km" beside its number').toBeLessThan(km.bottom - 10);
+      expect(word.left, 'and after it').toBeGreaterThanOrEqual(km.right - 1);
+      expect(unanswered).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    test(`${list} by place while the search is down says so, and lists without it, at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await open(
+        page,
+        `/masi/${list}?address=Halle&place=503&near=51.48,11.97`,
+        '.empty-state',
+        (url) =>
+          url.searchParams.has('place') ? { status: 503, body: { error: 'down' } } : undefined,
+      );
+      await expect(page.locator('.empty-state')).toHaveText(
+        'Search by place is not available now.',
+      );
+      expect((await textLines(page, '.empty-state')).lines, 'one line').toBe(1);
+      await expect(page.locator('table')).toHaveCount(0);
+      expect(await filterFaults(page)).toEqual([]);
+      // a short place, on one line: as tall as a finger on a phone, as the controls beside it on a computer
+      const chip = await boxOf(page, '.masi-address-filter > button');
+      expect(chip.h, 'the place taken off by a finger').toBeGreaterThanOrEqual(
+        width < 700 ? 44 : 36,
+      );
+      await page.getByRole('button', { name: 'remove Halle' }).click();
+      await expect(page.locator('tbody tr').first()).toBeVisible();
+    });
+  }
 }
 
 /**

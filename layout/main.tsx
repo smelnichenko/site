@@ -7,12 +7,14 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import '../src/index.css';
+import App from '../src/App';
 import { LoadingProvider } from '../src/contexts/LoadingProvider';
 import MonitorConfig from '../src/pages/MonitorConfig';
 import RssFeedDetail from '../src/pages/RssFeedDetail';
 import { AuthContext, type AuthContextType } from '../src/contexts/AuthContext';
 import MasiAdmin from '../src/pages/masi/MasiAdmin';
 import MasiCalendar from '../src/pages/masi/MasiCalendar';
+import MasiCompanies from '../src/pages/masi/MasiCompanies';
 import MasiCompanyDetail from '../src/pages/masi/MasiCompanyDetail';
 import MasiCv from '../src/pages/masi/MasiCv';
 import MasiJobDetail from '../src/pages/masi/MasiJobDetail';
@@ -30,11 +32,38 @@ import MasiDashboard from '../src/pages/masi/MasiDashboard';
 import MasiReportDetail from '../src/pages/masi/MasiReportDetail';
 import MasiReports from '../src/pages/masi/MasiReports';
 
-const path = new URLSearchParams(location.search).get('path') ?? '/masi/cv';
+const asked = new URLSearchParams(location.search);
+const path = asked.get('path') ?? '/masi/cv';
 /** An admin's session: what the tab bar reads of it. */
 const admin = { hasPermission: () => true } as unknown as AuthContextType;
+/**
+ * The whole app under its top bar (`&app=1`), every link it can have in it - or a user's four (`&links=4`) - and the
+ * user's e-mail as `&email=` says.
+ */
+const FOUR = ['METRICS', 'JOBS'];
+const everything = {
+  email: asked.get('email') ?? 'firstname.lastname@example.com',
+  uuid: 'u1',
+  permissions: ['METRICS'],
+  isAuthenticated: true,
+  initializing: false,
+  logout: () => undefined,
+  hasPermission: (permission: string) => asked.get('links') !== '4' || FOUR.includes(permission),
+} as unknown as AuthContextType;
 const root = document.getElementById('root');
-if (root) {
+if (root && asked.has('app')) {
+  createRoot(root).render(
+    <StrictMode>
+      <MemoryRouter initialEntries={[path]}>
+        <AuthContext value={everything}>
+          <LoadingProvider>
+            <App />
+          </LoadingProvider>
+        </AuthContext>
+      </MemoryRouter>
+    </StrictMode>,
+  );
+} else if (root) {
   createRoot(root).render(
     <StrictMode>
       <MemoryRouter initialEntries={[path]}>
@@ -51,6 +80,7 @@ if (root) {
               }
             />
             <Route path="/masi/calendar" element={<MasiCalendar />} />
+            <Route path="/masi/companies" element={<MasiCompanies />} />
             <Route path="/masi/companies/:id" element={<MasiCompanyDetail />} />
             <Route path="/masi/cv" element={<MasiCv />} />
             <Route path="/masi/jobs" element={<MasiJobs />} />
