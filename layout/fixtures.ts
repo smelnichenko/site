@@ -9,6 +9,7 @@ import type {
   CvMaster,
   CvVersionMeta,
   MasiCalendar,
+  MasiAddressSuggestion,
   MasiCalendarEvent,
   MasiCompany,
   MasiCompanyFigures,
@@ -21,6 +22,7 @@ import type {
   MasiMatch,
   MasiPackage,
   MasiPackageSend,
+  MasiRowPlace,
   MasiDashboard,
   MasiReport,
   MasiScope,
@@ -451,16 +453,51 @@ const listingPage: Paged<MasiListingRow> = {
   totalElements: 3,
 };
 
-const jobs: Paged<MasiJob> = {
+const jobs = (km: boolean): Paged<MasiJob> => ({
   content: [
-    detail,
-    { ...job, id: 8, title: UNBROKEN },
-    { ...job, id: 9, companyName: `${LONG_TITLE} OÜ` },
+    { ...detail, places: towns(km) },
+    { ...job, id: 8, title: UNBROKEN, location: 'Europe', remote: 'REMOTE', places: [] },
+    { ...job, id: 9, companyName: `${LONG_TITLE} OÜ`, places: towns(km).slice(1) },
   ],
   page: 0,
   size: 20,
   totalElements: 3,
-};
+});
+
+/** A row's towns as masi names them, a register's longest among them, with their distances when one is asked. */
+function towns(km: boolean): MasiRowPlace[] {
+  return [
+    { town: 'Brandýs nad Labem-Stará Boleslav', country: 'Czechia', km: km ? 9.4 : null },
+    { town: 'Tartu linn', country: 'Estonia', km: km ? 1234.5 : null },
+    { town: null, country: 'Netherlands', km: km ? 733 : null },
+  ];
+}
+
+/** What "Halle" may mean, in masi's own order and words: a page of ten, and two more after it. */
+const suggestions: MasiAddressSuggestion[] = [
+  ['Halle (Westf.)', 'town', 'Germany'],
+  ['Halle (Saale)', 'town', 'Germany'],
+  ['Hallenberg', 'town', 'Germany'],
+  ['Steinbach-Hallenberg', 'town', 'Germany'],
+  ['Arrondissement Halle-Vilvoorde', 'region', 'Belgium'],
+  ['Bezirk Hallein', 'region', 'Austria'],
+  ['Halle', 'town', 'Arrondissement Halle-Vilvoorde, Belgium'],
+  ['Halle', 'town', 'Bodenwerder-Polle, Germany'],
+  ['Halle', 'town', 'Uelsen, Germany'],
+  ['Hallein', 'town', 'Bezirk Hallein, Austria'],
+  ['Halle', 'village', 'Bronckhorst, Gelderland, Netherlands'],
+  ['Hallennes-lez-Haubourdin', 'town', 'Nord (département), France'],
+].map(([name, what, where], i) => ({
+  name,
+  what,
+  where,
+  formerName: i === 6 ? 'Halle-Notre-Dame-de-Hal' : null,
+  place: String(500 + i),
+  postal: null,
+  street: null,
+  house: null,
+  near: '51.48,11.97',
+}));
 
 /** A company as hard as the register makes one: a long name, a long address, a website with no break in it. */
 const company: MasiCompany = {
@@ -1019,7 +1056,7 @@ function companyPeople(companyId: number) {
   return { content, page: 0, size: 25, totalElements: 103 };
 }
 
-function personsPage(sort: string) {
+function personsPage(sort: string, km: boolean) {
   const long = sort.startsWith('lastSeenAt');
   const content: MasiPerson[] = [1, 2, 3].map((i) => ({
     ...person,
@@ -1029,6 +1066,7 @@ function personsPage(sort: string) {
       ? `kati.kask-maasikas-mustikas.${i}@${'recruiting'.repeat(5)}.example`
       : `ann${i}@x.ee`,
     ties: long ? person.ties.concat(person.ties).concat(person.ties) : person.ties.slice(0, 1),
+    places: towns(km),
   }));
   return {
     content,
@@ -1653,7 +1691,37 @@ export function answer(url: URL): Answer | undefined {
       /^\/calendar\/job\/\d+$/,
       () => ({ status: 200, body: calendar('2026-09-22', '2026-09-23').events.slice(0, 3) }),
     ],
-    [/^\/jobs$/, () => ({ status: 200, body: jobs })],
+    [/^\/jobs$/, () => ({ status: 200, body: jobs(q.has('km')) })],
+    [
+      /^\/companies$/,
+      () => ({
+        status: 200,
+        body: {
+          content: [
+            { ...company, places: towns(q.has('km')) },
+            { ...company, id: 4, name: 'Nortal AS', places: [] },
+          ],
+          page: 0,
+          size: 50,
+          totalElements: 2,
+        },
+      }),
+    ],
+    [
+      /^\/addresses\/suggest$/,
+      () => {
+        const [page, size] = [Number(q.get('page')), Number(q.get('size'))];
+        return {
+          status: 200,
+          body: {
+            content: suggestions.slice(page * size, (page + 1) * size),
+            page,
+            size,
+            totalElements: suggestions.length,
+          },
+        };
+      },
+    ],
     [/^\/jobs\/\d+$/, () => ({ status: 200, body: details[path.split('/')[2]] ?? detail })],
     [/^\/jobs\/\d+\/history$/, () => ({ status: 200, body: [] })],
     [/^\/jobs\/\d+\/similar$/, () => ({ status: 200, body: [] })],
@@ -1729,7 +1797,7 @@ export function answer(url: URL): Answer | undefined {
         status: 200,
         body: q.get('company')
           ? companyPeople(Number(q.get('company')))
-          : personsPage(url.searchParams.get('sort') ?? ''),
+          : personsPage(q.get('sort') ?? '', q.has('km')),
       }),
     ],
     [/^\/persons\/of-company\/\d+$/, () => ({ status: 200, body: [] })],

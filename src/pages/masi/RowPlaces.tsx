@@ -12,7 +12,7 @@ export default function RowPlaces({
   otherwise,
   after,
 }: Readonly<{
-  places: MasiRowPlace[] | undefined;
+  places: MasiRowPlace[] | null | undefined;
   otherwise?: string | null;
   after?: string;
 }>) {

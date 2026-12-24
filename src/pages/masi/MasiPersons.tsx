@@ -10,7 +10,7 @@ import { firstPictures } from './firstPictures';
 import { byCompany, rolesText } from './people';
 import { SortableHeader } from '../../components/SortableHeader';
 import { useUrlSort } from '../../components/sorting';
-import { useAddress } from './address';
+import { isListDown, SEARCH_DOWN, useAddress } from './address';
 import AddressFilter from './AddressFilter';
 import RowPlaces from './RowPlaces';
 
@@ -33,6 +33,8 @@ export default function MasiPersons() {
   const [page, setPage] = useState<Paged<MasiPerson> | null>(null);
   const [pictures, setPictures] = useState<Map<number, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
+  /** Asked by place while masi's search by place is down: its line stands where the rows would. */
+  const [down, setDown] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [viewer, setViewer] = useState<{ pictures: ViewerPicture[]; index: number } | null>(null);
 
@@ -55,13 +57,18 @@ export default function MasiPersons() {
       .then(async (p) => {
         setPage(p);
         setError(null);
+        setDown(false);
         const contactIds = p.content
           .map((person) => person.ties.find((t) => t.contactId != null)?.contactId)
           .filter((id): id is number => id != null);
         setPictures(await firstPictures(contactIds, controller.signal));
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(errorMessage(e, 'Failed to load people'));
+        if (controller.signal.aborted) return;
+        const noSearch = isListDown(e, where);
+        setDown(noSearch);
+        if (noSearch) setPage(null);
+        setError(noSearch ? null : errorMessage(e, 'Failed to load people'));
       });
     return () => controller.abort();
   }, [q, company, agencyOnly, pageNo, order, where]);
@@ -143,7 +150,12 @@ export default function MasiPersons() {
             {error}
           </div>
         )}
-        {!page && !error && <div className="loading">Loading people...</div>}
+        {down && (
+          <div className="empty-state" role="alert">
+            {SEARCH_DOWN}
+          </div>
+        )}
+        {!page && !error && !down && <div className="loading">Loading people...</div>}
         {page?.content.length === 0 && <div className="empty-state">Nobody matches.</div>}
         {page && page.content.length > 0 && (
           <MasiTable

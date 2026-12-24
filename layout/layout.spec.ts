@@ -2344,27 +2344,184 @@ for (const [width, height, id] of [
   });
 }
 
-/** The list's header on a phone: the counts on a line of their own under the title, whole, never pressed against it. */
-for (const width of [360, 375]) {
-  test(`the Sources page's header wraps whole, at ${width} px`, async ({ page }) => {
+/**
+ * The list's header on a phone: the title and the counts on one line while both fit whole, a gap between them, else the
+ * counts on a line of their own under the title. The width it turns at is the words' own in the font of the machine that
+ * draws them (375 px held both on a desktop's Cantarell, never on the CI image's fonts): measured here, not assumed.
+ */
+for (const fits of [false, true]) {
+  test(`the Sources page's header wraps whole: ${fits ? 'just wide' : 'a little too narrow'} for one line`, async ({
+    page,
+  }) => {
+    const width = 390;
     await page.setViewportSize({ width, height: 800 });
     await open(page, '/masi/sources', '.masi-sources-table');
+    const COUNTS = '.masi-sources-card > .card-header > .muted';
+    const roomy = await boxOf(page, '.masi-sources-card > .card-header');
+    const words =
+      (await textLines(page, '.masi-sources-card .card-title')).width +
+      (await textLines(page, COUNTS)).width;
+    const turns = width - (roomy.w - (words + 16)); // the page this wide holds the title, the gap and the counts exactly
+    await page.setViewportSize({ width: Math.round(turns) + (fits ? 2 : -2), height: 800 });
+
     const header = await boxOf(page, '.masi-sources-card > .card-header');
     const title = await boxOf(page, '.masi-sources-card .card-title');
-    const counts = await boxOf(page, '.masi-sources-card > .card-header > .muted');
-    // the premise: the title's words, the gap and the counts' words are wider than the header - however the boxes are
-    // squeezed, they cannot share a line whole
-    const titleText = await textLines(page, '.masi-sources-card .card-title');
-    const countsText = await textLines(page, '.masi-sources-card > .card-header > .muted');
-    expect(titleText.width + 16 + countsText.width, 'too wide for one line').toBeGreaterThan(
-      header.w,
-    );
-    expect(countsText.lines, 'the counts on one line').toBe(1);
-    expect(counts.top, 'the counts under the title').toBeGreaterThanOrEqual(title.bottom);
+    const counts = await boxOf(page, COUNTS);
+    if (fits) {
+      expect(counts.top, 'the counts beside the title').toBeLessThan(title.bottom);
+      expect(counts.left - title.right, 'never pressed against it').toBeGreaterThanOrEqual(16);
+    } else {
+      expect(counts.top, 'the counts under the title').toBeGreaterThanOrEqual(title.bottom);
+    }
+    expect((await textLines(page, COUNTS)).lines, 'the counts on one line').toBe(1);
     expect(counts.right, 'inside the card').toBeLessThanOrEqual(header.right + 1);
-    expect(await brokenWords(page, '.masi-sources-card > .card-header > .muted')).toEqual([]);
+    expect(await brokenWords(page, COUNTS)).toEqual([]);
     expect(counts.h, 'the counts on one line').toBeLessThan(30);
   });
+}
+
+/**
+ * The site's own top bar with every link it can have: nothing of it past the screen - it was 1007 px wide on any phone,
+ * the page with it - and each link where a finger or a pointer reaches it. From 1024 px it is the one row it was.
+ */
+for (const width of [320, 360, 390, 600, 768, 1023, 1024, 1366]) {
+  test(`the top bar holds inside the screen, every link reachable, at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route('**/api/**', (route) => {
+      const a = answer(new URL(route.request().url()));
+      return route.fulfill({ status: a?.status ?? 204, json: a?.body ?? {} });
+    });
+    await page.goto(`/?app=1&path=${encodeURIComponent('/masi/jobs')}`);
+    await page.locator('main table').waitFor();
+    const bar = await page.evaluate(() => {
+      const parts = [
+        ...document.querySelectorAll('.header a, .header button, .header-username, .header-logo'),
+      ];
+      const boxes = parts.map((e) => ({ e, r: e.getBoundingClientRect() }));
+      const name = (e: Element) => e.textContent.trim() || 'the logo';
+      const view = document.documentElement.clientWidth;
+      return {
+        links: document.querySelectorAll('.header .nav a').length,
+        page: document.documentElement.scrollWidth - view,
+        outside: boxes.filter(({ r }) => r.left < 0 || r.right > view).map(({ e }) => name(e)),
+        covered: boxes
+          .filter(
+            ({ e, r }) =>
+              !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)),
+          )
+          .map(({ e }) => name(e)),
+        rows: new Set(boxes.map(({ r }) => Math.round((r.top + r.bottom) / 2 / 20))).size,
+      };
+    });
+    expect(bar.links, 'every link the bar can have').toBe(9);
+    expect(bar.outside, 'nothing past the screen').toEqual([]);
+    expect(bar.covered, 'nothing over a link').toEqual([]);
+    expect(bar.page, 'the page as wide as the screen').toBeLessThanOrEqual(0);
+    if (width >= 1024) expect(bar.rows, 'one row').toBe(1);
+  });
+}
+
+/** What the filter row and the rows under it hold in every state: nothing cut off, nothing over another, all inside the page. */
+async function filterFaults(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const view = document.documentElement.clientWidth;
+    const say = (e: Element) => `${e.tagName} "${(e.textContent || '').trim().slice(0, 30)}"`;
+    const faults: string[] = [];
+    if (document.documentElement.scrollWidth > view) faults.push('the page scrolls sideways');
+    const controls = [...document.querySelectorAll('.masi-filters :is(input, select, button)')].map(
+      (e) => ({ e, r: e.getBoundingClientRect() }),
+    );
+    controls.forEach(({ e, r }, i) => {
+      if (r.left < 0 || r.right > view) faults.push(`${say(e)} past the page`);
+      for (const other of controls.slice(i + 1)) {
+        const w = Math.min(r.right, other.r.right) - Math.max(r.left, other.r.left);
+        const h = Math.min(r.bottom, other.r.bottom) - Math.max(r.top, other.r.top);
+        if (w > 1 && h > 1) faults.push(`${say(e)} over ${say(other.e)}`);
+      }
+    });
+    for (const e of document.querySelectorAll(
+      '.masi-filters button, .masi-address-list, .masi-address-list *, td, td :not(.sr-only)',
+    )) {
+      if (e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1) faults.push(`${say(e)} cut off`);
+    }
+    // a placeholder is no box's content: its words measured in the field's own font
+    const pen = document.createElement('canvas').getContext('2d')!;
+    for (const e of document.querySelectorAll<HTMLInputElement>('.masi-address input')) {
+      const style = getComputedStyle(e);
+      pen.font = `${style.fontSize} ${style.fontFamily}`;
+      const room = e.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      if (pen.measureText(e.placeholder).width > room) faults.push('the placeholder cut off');
+    }
+    for (const e of document.querySelectorAll('.masi-address-list [role=option]')) {
+      const r = e.getBoundingClientRect();
+      const at = document.elementFromPoint(r.left + 10, r.top + r.height / 2);
+      if (r.right > view || (r.bottom < window.innerHeight && !e.contains(at))) {
+        faults.push(`${say(e)} covered or past the page`);
+      }
+      if (r.height < 44) faults.push(`${say(e)} no finger target`);
+    }
+    return faults;
+  });
+}
+
+/** The address filter (ops plan 115) of the three lists: closed, its suggestions open, a place chosen, then a distance. */
+for (const list of ['jobs', 'companies', 'persons']) {
+  for (const width of [360, 390, 1366]) {
+    test(`${list} by place, every state whole, at ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1000 });
+      const { unanswered, errors } = await open(page, `/masi/${list}`, 'tbody tr');
+      expect(await filterFaults(page), 'as it opens').toEqual([]);
+
+      const field = page.getByRole('combobox', { name: 'Place' });
+      await field.fill('Halle');
+      const options = page.locator('.masi-address-list [role=option]');
+      await expect(options).toHaveCount(11); // a page of ten, and "more…"
+      expect(await filterFaults(page), 'the suggestions open').toEqual([]);
+      const [under, over] = [
+        await boxOf(page, '.masi-address-list'),
+        await boxOf(page, '.masi-address input'),
+      ];
+      expect(Math.abs(under.top - over.bottom), 'right under the field').toBeLessThan(2);
+      await options.filter({ hasText: 'more…' }).click();
+      await expect(options).toHaveCount(12);
+
+      await options.filter({ hasText: 'formerly' }).click();
+      await expect(page.getByLabel('How far')).toBeFocused();
+      expect(await filterFaults(page), 'in the place').toEqual([]);
+
+      await page.getByLabel('How far').selectOption('within');
+      await page.getByLabel('Distance in km').fill('50');
+      await expect(page.locator('td').filter({ hasText: '9.4 km' }).first()).toBeAttached();
+      expect(await filterFaults(page), 'within a distance').toEqual([]);
+      const [far, km] = [await boxOf(page, '.masi-distance select'), await boxOf(page, '.masi-km')];
+      expect(Math.abs(far.top - km.top), '"within 50 km" on one line').toBeLessThan(2);
+      expect(unanswered).toEqual([]);
+      expect(errors).toEqual([]);
+    });
+
+    test(`${list} by place while the search is down says so, and lists without it, at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await open(
+        page,
+        `/masi/${list}?address=Halle&place=503&near=51.48,11.97`,
+        '.empty-state',
+        (url) =>
+          url.searchParams.has('place') ? { status: 503, body: { error: 'down' } } : undefined,
+      );
+      await expect(page.locator('.empty-state')).toHaveText(
+        'Search by place is not available now.',
+      );
+      expect((await textLines(page, '.empty-state')).lines, 'one line').toBe(1);
+      await expect(page.locator('table')).toHaveCount(0);
+      expect(await filterFaults(page)).toEqual([]);
+      await page.getByRole('button', { name: 'Halle ×' }).click();
+      await expect(page.locator('tbody tr').first()).toBeVisible();
+    });
+  }
 }
 
 /**

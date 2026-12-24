@@ -91,6 +91,7 @@ a.card-title {
 .header-username {
   font-size: 0.9rem;
   color: #ddd;
+  overflow-wrap: anywhere;
 }
 
 .btn-logout {
@@ -143,6 +144,25 @@ a.card-title {
 .nav.disabled {
   pointer-events: none;
   opacity: 0.5;
+}
+
+/* narrower than the whole bar (nine links, the logo, the user: 1007 px, which a phone's page was as wide as): what does
+   not fit beside the links goes under them, and the links go on to a next line. A side is as wide as its content on one
+   line, or as the bar where that is less */
+@media (max-width: 1023px) {
+  .header-top {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .header-side {
+    min-width: fit-content;
+  }
+  .nav {
+    flex-wrap: wrap;
+  }
+  .nav a {
+    white-space: nowrap;
+  }
 }
 
 .loading-overlay {
@@ -604,6 +624,10 @@ a.card-title {
   color: #888;
   padding: 20px;
   text-align: center;
+}
+/* in a masi card, whose own padding is beside it already: what a list says in its rows' place is one line on a phone */
+.masi .empty-state {
+  padding-inline: 0;
 }
 
 .collections-section {
@@ -1463,13 +1487,14 @@ a.muted,
 .masi-address-list [aria-selected='true'] {
   background: #d6e4f0;
 }
-.masi-address-list .error {
-  margin: 0;
-}
-/* the chosen place comes off by a press on it: as tall as the controls beside it, in the page's font */
-.masi-address-filter > .status-badge {
+/* the chosen place comes off by a press on it: as tall as the controls beside it, in the page's font; a long one
+   ("Halle, Arrondissement Halle-Vilvoorde, Belgium") goes on to a second line on a phone */
+.masi .masi-address-filter > .status-badge {
   min-height: 36px;
+  max-width: 100%;
   font-family: inherit;
+  text-align: left;
+  white-space: normal;
   cursor: pointer;
 }
 /* "within 25 km" stays one line on a phone */

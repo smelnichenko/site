@@ -907,6 +907,27 @@ describe('api - masi calendar', () => {
 });
 
 describe('api - masi', () => {
+  it('asks a list and the suggestions by address, and keeps the status of a read masi refuses', async () => {
+    mockFetch.mockResolvedValue(mockResponse({ content: [], page: 0, size: 7, totalElements: 0 }));
+    await api.fetchMasiCompanies({
+      place: '55',
+      street: 'Václavské náměstí',
+      house: '846/1',
+      postal: undefined,
+    });
+    const urls = () => mockFetch.mock.calls.map(([url]) => url as string);
+    expect(urls()[0]).toBe(
+      `/api/masi/companies?${new URLSearchParams({ place: '55', street: 'Václavské náměstí', house: '846/1' }).toString()}`,
+    );
+    await api.fetchMasiAddresses('Luise tn 1, Tallinn', 1, 7);
+    expect(urls()[1]).toBe('/api/masi/addresses/suggest?q=Luise+tn+1%2C+Tallinn&page=1&size=7');
+
+    mockFetch.mockResolvedValue(mockResponse({ error: 'not available now' }, { status: 503 }));
+    const down = await api.fetchMasiJobs({ place: '55' }).catch((e: unknown) => e);
+    expect(down).toBeInstanceOf(api.MasiReadError);
+    expect(down).toMatchObject({ status: 503, message: 'not available now' });
+  });
+
   it('drops empty filter values and keeps false and zero', async () => {
     mockFetch.mockResolvedValueOnce(
       mockResponse({ content: [], page: 0, size: 50, totalElements: 0 }),

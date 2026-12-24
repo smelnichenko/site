@@ -9,7 +9,7 @@ import FigureFilterNote from './FigureFilterNote';
 import { figureParams, JOB_EVENTS, SALARY_FIGURES } from './figureLinks';
 import { SortableHeader } from '../../components/SortableHeader';
 import { useUrlSort } from '../../components/sorting';
-import { useAddress } from './address';
+import { isListDown, SEARCH_DOWN, useAddress } from './address';
 import AddressFilter from './AddressFilter';
 import RowPlaces from './RowPlaces';
 
@@ -46,6 +46,8 @@ export default function MasiJobs() {
   const [params, setParams] = useSearchParams();
   const [page, setPage] = useState<Paged<MasiJob> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Asked by place while masi's search by place is down: its line stands where the rows would. */
+  const [down, setDown] = useState(false);
   // a report figure's jobs: what happened to them in the report's period, as masi counted them
   const figure = figureParams(params, JOB_EVENTS);
   const salary = SALARY_FIGURES.find((f) => f === params.get('salary'));
@@ -95,9 +97,14 @@ export default function MasiJobs() {
       .then((p) => {
         setPage(p);
         setError(null);
+        setDown(false);
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(errorMessage(e, 'Failed to load jobs'));
+        if (controller.signal.aborted) return;
+        const noSearch = isListDown(e, where);
+        setDown(noSearch);
+        if (noSearch) setPage(null);
+        setError(noSearch ? null : errorMessage(e, 'Failed to load jobs'));
       });
     return () => controller.abort();
     // the figure's three parts are primitives: an object would be new on every render and refetch for ever
@@ -267,7 +274,12 @@ export default function MasiJobs() {
             {error}
           </div>
         )}
-        {!page && !error && <div className="loading">Loading jobs...</div>}
+        {down && (
+          <div className="empty-state" role="alert">
+            {SEARCH_DOWN}
+          </div>
+        )}
+        {!page && !error && !down && <div className="loading">Loading jobs...</div>}
         {page?.content.length === 0 && <div className="empty-state">No jobs match.</div>}
         {page && page.content.length > 0 && (
           <p className="muted masi-intro">

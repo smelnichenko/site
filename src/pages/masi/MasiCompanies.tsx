@@ -6,7 +6,7 @@ import { badgeClass, errorMessage, formatDate, pageParam } from './format';
 import MasiTable from '../../components/MasiTable';
 import { SortableHeader } from '../../components/SortableHeader';
 import { useUrlSort } from '../../components/sorting';
-import { useAddress } from './address';
+import { isListDown, SEARCH_DOWN, useAddress } from './address';
 import AddressFilter from './AddressFilter';
 import RowPlaces from './RowPlaces';
 
@@ -23,6 +23,8 @@ export default function MasiCompanies() {
   const pageNo = pageParam(params.get('page'));
   const [page, setPage] = useState<Paged<MasiCompany> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Asked by place while masi's search by place is down: its line stands where the rows would. */
+  const [down, setDown] = useState(false);
 
   const order = address.order(sort);
   const where = address.query;
@@ -43,9 +45,14 @@ export default function MasiCompanies() {
       .then((p) => {
         setPage(p);
         setError(null);
+        setDown(false);
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(errorMessage(e, 'Failed to load companies'));
+        if (controller.signal.aborted) return;
+        const noSearch = isListDown(e, where);
+        setDown(noSearch);
+        if (noSearch) setPage(null);
+        setError(noSearch ? null : errorMessage(e, 'Failed to load companies'));
       });
     return () => controller.abort();
   }, [q, status, hiring, pageNo, order, where]);
@@ -111,7 +118,12 @@ export default function MasiCompanies() {
             {error}
           </div>
         )}
-        {!page && !error && <div className="loading">Loading companies...</div>}
+        {down && (
+          <div className="empty-state" role="alert">
+            {SEARCH_DOWN}
+          </div>
+        )}
+        {!page && !error && !down && <div className="loading">Loading companies...</div>}
         {page?.content.length === 0 && <div className="empty-state">No companies match.</div>}
         {page && page.content.length > 0 && (
           <MasiTable

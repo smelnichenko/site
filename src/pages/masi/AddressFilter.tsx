@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { fetchMasiAddresses, type MasiAddressSuggestion } from '../../services/api';
-import type { AddressChoice } from './address';
+import { isSearchDown, SEARCH_DOWN, type AddressChoice } from './address';
 import AddressDistance from './AddressDistance';
 import { errorMessage } from './format';
 
@@ -8,6 +8,9 @@ interface Found {
   items: MasiAddressSuggestion[];
   total: number;
 }
+
+/** How many the list under the field offers at once; its last line brings the next ones. */
+const SUGGESTIONS = 10;
 
 /** What a typed text may mean, read a page at a time: `more` adds the next page. */
 function useSuggestions(q: string) {
@@ -19,7 +22,7 @@ function useSuggestions(q: string) {
   useEffect(() => {
     if (!asked.q) return undefined;
     const controller = new AbortController();
-    fetchMasiAddresses(asked.q, asked.page, controller.signal)
+    fetchMasiAddresses(asked.q, asked.page, SUGGESTIONS, controller.signal)
       .then((p) => {
         setFound((before) => ({
           items: asked.page > 0 && before ? [...before.items, ...p.content] : p.content,
@@ -28,7 +31,9 @@ function useSuggestions(q: string) {
         setError(null);
       })
       .catch((e: unknown) => {
-        if (!controller.signal.aborted) setError(errorMessage(e, 'Failed to find the address'));
+        if (controller.signal.aborted) return;
+        setFound(null);
+        setError(isSearchDown(e) ? SEARCH_DOWN : errorMessage(e, 'Failed to find the address'));
       });
     return () => controller.abort();
   }, [asked]);
@@ -57,7 +62,7 @@ function Option({
   );
 }
 
-/** The field: a town, a postcode, a street or an address typed, and what it may mean under it to choose from. */
+/** The field: a town, a postcode, or a street or an address with its town after a comma typed, and what it may mean under it to choose from. */
 function AddressField({
   id,
   onChoose,
@@ -107,7 +112,7 @@ function AddressField({
         aria-controls={list}
         aria-activedescendant={shown && items.length > 0 ? `${list}-${active}` : undefined}
         autoComplete="off"
-        placeholder="town, postcode, street…"
+        placeholder="town, postcode, or street, town"
         value={typed}
         onChange={(e) => {
           setTyped(e.target.value);
@@ -121,7 +126,7 @@ function AddressField({
       {shown && (
         <div className="masi-address-list">
           {error && (
-            <div className="error" role="alert">
+            <div className="muted" role="alert">
               {error}
             </div>
           )}
@@ -129,15 +134,16 @@ function AddressField({
           <div id={list} role="listbox" aria-label="Places">
             {items.map((s, i) => (
               <Option
-                key={`${s.name}|${s.what}|${s.where}`}
+                key={`${s.place}|${s.postal}|${s.street}|${s.house}|${s.what}`}
                 id={`${list}-${i}`}
                 active={i === active}
                 onPick={() => pick(i)}
               >
                 {s.name}
+                {s.formerName && ` (formerly ${s.formerName})`}
                 <span className="muted">
                   {' - '}
-                  {s.what ? `${s.what}, ${s.where}` : s.where}
+                  {[s.what, s.where].filter(Boolean).join(', ')}
                 </span>
               </Option>
             ))}
@@ -172,7 +178,11 @@ export default function AddressFilter({
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
-    box.current?.querySelector<HTMLElement>('select, input')?.focus();
+    // the distance, or the field again; the place itself where no distance of it can be asked
+    const next =
+      box.current?.querySelector<HTMLElement>('select, input') ??
+      box.current?.querySelector('button');
+    next?.focus();
   }, [address.words]);
 
   function choose(chosen: MasiAddressSuggestion | null) {
@@ -187,7 +197,9 @@ export default function AddressFilter({
           <button type="button" className="status-badge" onClick={() => choose(null)}>
             {address.words} ×
           </button>
-          <AddressDistance key={address.words} km={address.km} onChange={address.setKm} />
+          {address.measurable && (
+            <AddressDistance key={address.words} km={address.km} onChange={address.setKm} />
+          )}
         </>
       ) : (
         <AddressField id={id} onChoose={choose} />

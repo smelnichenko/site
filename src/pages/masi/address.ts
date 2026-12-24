@@ -3,11 +3,13 @@ import { useSearchParams } from 'react-router-dom';
 import type { MasiAddressQuery, MasiAddressSuggestion, MasiRowPlace } from '../../services/api';
 
 /** What the address filter keeps in the page's address: `address` its words, the rest what the lists are asked with. */
-const KEYS = ['address', 'place', 'postal', 'street', 'near', 'km'] as const;
+const KEYS = ['address', 'place', 'postal', 'street', 'house', 'near', 'km'] as const;
 
 export interface AddressChoice {
-  /** The chosen place in words, "Tartu, Estonia"; empty when none is chosen. */
+  /** The chosen place in words, "Tartu linn, Tartu maakond, Estonia"; empty when none is chosen. */
   words: string;
+  /** Whether a distance of it can be asked: masi holds a point of it. */
+  measurable: boolean;
   /** How far around it, in km as typed; empty: in the place itself. */
   km: string;
   /** What the list is asked for. */
@@ -19,9 +21,9 @@ export interface AddressChoice {
   setKm: (km: string, replace?: boolean) => void;
 }
 
-/** "Halle (Saale), Saxony-Anhalt, Germany". */
+/** "Halle, Holzminden, Germany"; a country is its name alone. */
 export function addressWords({ name, where }: MasiAddressSuggestion): string {
-  return `${name}, ${where}`;
+  return where ? `${name}, ${where}` : name;
 }
 
 /**
@@ -30,18 +32,19 @@ export function addressWords({ name, where }: MasiAddressSuggestion): string {
  */
 export function useAddress(): AddressChoice {
   const [params, setParams] = useSearchParams();
-  const [words, place, postal, street, near, km] = KEYS.map((key) => params.get(key) ?? '');
-  const query = useMemo<MasiAddressQuery>(
-    () =>
-      km
-        ? { near: near || undefined, km }
-        : {
-            place: place || undefined,
-            postal: postal || undefined,
-            street: street || undefined,
-          },
-    [place, postal, street, near, km],
-  );
+  const [words, place, postal, street, house, near, km] = KEYS.map((key) => params.get(key) ?? '');
+  const query = useMemo<MasiAddressQuery>(() => {
+    if (!km) {
+      return {
+        place: place || undefined,
+        postal: postal || undefined,
+        street: street || undefined,
+        house: house || undefined,
+      };
+    }
+    // a place is measured from its edge, by its id; a postcode, a street or a house has no edge: from its point
+    return postal || street ? { near: near || undefined, km } : { place: place || undefined, km };
+  }, [place, postal, street, house, near, km]);
 
   function change(values: Partial<Record<(typeof KEYS)[number], string | null>>, replace = false) {
     const next = new URLSearchParams(params);
@@ -54,7 +57,9 @@ export function useAddress(): AddressChoice {
   }
 
   return {
-    words,
+    // a link written by hand may hold the place alone, by its id or its name: the filter is on, so it shows
+    words: words || place,
+    measurable: near !== '' || km !== '',
     km,
     query,
     order: (sort) => (km ? sort.replace(/^location,/, 'distance,') : sort),
@@ -62,8 +67,10 @@ export function useAddress(): AddressChoice {
       change({
         address: chosen && addressWords(chosen),
         place: chosen?.place,
-        postal: chosen?.postal,
+        // a whole address is its place, street and house: a posting may carry an older postcode than its register
+        postal: chosen?.street ? null : chosen?.postal,
         street: chosen?.street,
+        house: chosen?.house,
         near: chosen?.near,
         km: null,
       }),
@@ -71,7 +78,20 @@ export function useAddress(): AddressChoice {
   };
 }
 
-/** "Tartu, Estonia"; a place with no town is its country. */
+/** What a list and the field say in the place of their results while masi's search index is down. */
+export const SEARCH_DOWN = 'Search by place is not available now.';
+
+/** Whether masi refused because its search index is down (503): only what asks by address needs it. */
+export function isSearchDown(e: unknown): boolean {
+  return e instanceof Error && 'status' in e && e.status === 503;
+}
+
+/** Whether a list was asked by address, and could not be: its line stands where the results would. */
+export function isListDown(e: unknown, asked: MasiAddressQuery): boolean {
+  return isSearchDown(e) && Object.values(asked).some(Boolean);
+}
+
+/** "Tartu linn, Estonia"; an address with no town is its country. */
 export function placeWords({ town, country }: MasiRowPlace): string {
   return town ? `${town}, ${country}` : country;
 }
