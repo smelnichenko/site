@@ -62,6 +62,26 @@ const house = {
   house: '846/1',
   near: '50.084,14.423',
 };
+/** A house of a village without streets: its number is the village's. */
+const lhota = {
+  ...house,
+  name: 'Lhota 12',
+  where: 'Letovice, okres Blansko, Czechia',
+  place: '80',
+  postal: '67961',
+  street: null,
+  house: '12',
+  near: '49.536325,16.562395',
+};
+/** A street typed without its town: its place is the country, and it has no point. */
+const luise = {
+  ...street,
+  name: 'Luise tn',
+  where: 'Estonia',
+  place: '102',
+  street: 'Luise tn',
+  near: null,
+};
 const row = {
   id: 3,
   name: 'Kivilaev OÜ',
@@ -209,6 +229,7 @@ describe('AddressFilter', () => {
     ['a street', street, { place: '55', street: 'Václavské náměstí' }],
     // without the register's postcode: a posting may carry an older one
     ['an address', house, { place: '55', street: 'Václavské náměstí', house: '846/1' }],
+    ['a house of a village without streets', lhota, { place: '80', house: '12' }],
   ])('asks for %s in its place, or by its point within a distance', async (_, chosen, itself) => {
     open();
     await choose(chosen);
@@ -217,13 +238,24 @@ describe('AddressFilter', () => {
     await waitFor(() => expect(asked()).toEqual({ near: chosen.near, km: '25' }));
   });
 
-  it('offers no distance of a place masi holds no point of', async () => {
-    open();
-    await choose({ ...holzminden, near: null });
-    await waitFor(() => expect(asked()).toEqual({ place: '23' }));
-    expect(screen.queryByLabelText('How far')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'remove Halle, Holzminden, Germany' })).toHaveFocus();
-  });
+  it.each([
+    ['a town', { ...holzminden, near: null }, { place: '23' }, 'remove Halle, Holzminden, Germany'],
+    [
+      'a street without its town',
+      luise,
+      { place: '102', street: 'Luise tn' },
+      'remove Luise tn, Estonia',
+    ],
+  ])(
+    'offers no distance of %s masi holds no point of: the list is asked in it alone',
+    async (_, chosen, itself, chip) => {
+      open();
+      await choose(chosen);
+      await waitFor(() => expect(asked()).toEqual(itself));
+      expect(screen.queryByLabelText('How far')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: chip })).toHaveFocus();
+    },
+  );
 
   it('is in the page address: a link opens with the place and the distance, and says how far each one is', async () => {
     open('/masi/companies?address=Halle,+Germany&place=23&near=50.7,4.2&km=25&sort=location,asc');
@@ -240,11 +272,26 @@ describe('AddressFilter', () => {
     );
   });
 
-  it('shows a place of a link without its words: the filter is on', async () => {
-    open('/masi/companies?place=Prague&km=25');
-    expect(await screen.findByRole('button', { name: 'remove Prague' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Distance in km')).toHaveValue('25');
-    expect(asked()).toEqual({ place: 'Prague', km: '25' });
+  it.each([
+    ['place=Prague&km=25', 'Prague', { place: 'Prague', km: '25' }],
+    ['near=Luise+1,+Tallinn&km=5', 'Luise 1, Tallinn', { near: 'Luise 1, Tallinn', km: '5' }],
+    ['near=Luise+1,+Tallinn', 'Luise 1, Tallinn', { near: 'Luise 1, Tallinn' }], // masi says what it lacks
+    ['street=Luise&house=1', 'Luise 1', { street: 'Luise', house: '1' }],
+  ])('a link written by hand, %s: the filter is on, so it shows', async (link, words, itself) => {
+    open(`/masi/companies?${link}`);
+    expect(await screen.findByRole('button', { name: `remove ${words}` })).toBeInTheDocument();
+    expect(asked()).toEqual(itself);
+  });
+
+  it('says how far an address is as masi does, more than was asked too', async () => {
+    vi.mocked(api.fetchMasiCompanies).mockResolvedValue({
+      content: [{ ...row, places: [{ town: 'Tallinn', country: 'Estonia', km: 14.2 }] }],
+      page: 0,
+      size: 50,
+      totalElements: 1,
+    } as unknown as Awaited<ReturnType<typeof api.fetchMasiCompanies>>);
+    open('/masi/companies?address=Viimsi&place=23&near=59.5,24.8&km=5'); // Tallinn by its edge, its middle farther off
+    expect(await screen.findByText('14 km')).toBeInTheDocument();
   });
 
   it('sorts the Location column by town while no distance is chosen', async () => {
@@ -453,11 +500,11 @@ describe.each<[string, ReactElement, Read, object, string]>([
 ])('the list of %s', (list, page, fetch, one, name) => {
   const down = Object.assign(new Error('masi is starting'), { status: 503 });
 
-  /** masi answers the list, but for what `refused` says. */
-  function answers(refused: (asked: { place?: string }) => boolean) {
-    const read = (asked: { place?: string }) =>
+  /** masi answers the list, but for what `refused` says: that with `error`. */
+  function answers(refused: (asked: { place?: string; near?: string }) => boolean, error = down) {
+    const read = (asked: { place?: string; near?: string }) =>
       refused(asked)
-        ? Promise.reject(down)
+        ? Promise.reject(error)
         : Promise.resolve({ content: [one], page: 0, size: 50, totalElements: 1 });
     vi.mocked(api[fetch]).mockReset();
     vi.mocked(api[fetch]).mockImplementation(read as never);
@@ -479,6 +526,37 @@ describe.each<[string, ReactElement, Read, object, string]>([
     expect(await screen.findByRole('link', { name })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it.each([
+    [
+      'a house chosen',
+      'address=Dlouhá+717/12&place=5&street=Dlouhá&house=717/12&near=50.9,14.5&km=5',
+    ],
+    ['an address in a link', 'near=Dlouhá+717/12,+Rumburk&km=5'],
+  ])('asked near %s masi cannot look up now: the same line', async (_, link) => {
+    answers((asked) => asked.near !== undefined);
+    renderAt(`/masi/${list}?${link}`, `/masi/${list}`, page);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /^Search by place is not available now\.$/,
+    );
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it.each(['place=Halle', 'near=Halle&km=5'])(
+    'a name two places answer to (%s): masi’s own sentence',
+    async (link) => {
+      const sentence =
+        '\'Halle\' is more than one place - Halle (Westf.), Germany; Halle (Saale), Germany - : say more of it, or give a point "lat,lon"';
+      answers(
+        (asked) => (asked.place ?? asked.near) !== undefined,
+        Object.assign(new Error(sentence), { status: 400 }),
+      );
+      renderAt(`/masi/${list}?${link}`, `/masi/${list}`, page);
+      expect(await screen.findByRole('alert')).toHaveTextContent(sentence);
+      await userEvent.click(screen.getByRole('button', { name: 'remove Halle' }));
+      expect(await screen.findByRole('link', { name })).toBeInTheDocument();
+    },
+  );
 
   it('a 503 without a place is the list’s own error', async () => {
     answers(() => true);

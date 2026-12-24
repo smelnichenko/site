@@ -41,12 +41,15 @@ export function useAddress(): AddressChoice {
         postal: postal || undefined,
         street: street || undefined,
         house: house || undefined,
+        // a link written by hand may hold nothing else: masi then says what it lacks
+        near: place || postal || street || house ? undefined : near || undefined,
       };
     }
-    // a place is measured from its edge, by its id; a postcode, a street or a house has no edge: from its point
-    return postal || street
+    // a place is measured from its edge, by its id; a postcode, a street or a house - a village's may be in no street -
+    // has no edge: from its point
+    return postal || street || house || !place
       ? { near: near || undefined, km: asked }
-      : { place: place || undefined, km: asked };
+      : { place, km: asked };
   }, [place, postal, street, house, near, asked]);
 
   function change(values: Partial<Record<(typeof KEYS)[number], string | null>>, replace = false) {
@@ -60,8 +63,8 @@ export function useAddress(): AddressChoice {
   }
 
   return {
-    // a link written by hand may hold the place alone, by its id or its name: the filter is on, so it shows
-    words: words || place,
+    // a link written by hand may hold no words, but a place's id or name, or an address: the filter is on, so it shows
+    words: words || place || near || [street, house, postal].filter(Boolean).join(' '),
     measurable: near !== '' || km !== '',
     km,
     query,
@@ -71,7 +74,7 @@ export function useAddress(): AddressChoice {
         address: chosen && addressWords(chosen),
         place: chosen?.place,
         // a whole address is its place, street and house: a posting may carry an older postcode than its register
-        postal: chosen?.street ? null : chosen?.postal,
+        postal: chosen?.house ? null : chosen?.postal,
         street: chosen?.street,
         house: chosen?.house,
         near: chosen?.near,

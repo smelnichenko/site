@@ -1359,14 +1359,17 @@ export interface MasiRowPlace {
   town: string | null;
   /** The country's English name. */
   country: string;
-  /** To the town's middle, or to a house where the address names one; null when no distance was asked. */
+  /**
+   * From the point asked, or the middle of the place asked, to the house or the town's middle. More than was asked where
+   * the edge of a place is what lies within it; null when no distance was asked, and for a town masi holds no point of.
+   */
   km: number | null;
 }
 
 /**
  * What a list is asked for by address (ops plan 115), every part of one and the same address: in a place, a postcode, a
  * street, a house - or within `km` of a place's edge or of a point (`near`). masi answers 503 while its search index is
- * down, and to nothing else.
+ * down, or a country's houses cannot be looked up yet, and to nothing else; 400 to a name two places answer to.
  */
 export interface MasiAddressQuery {
   place?: string;
@@ -1387,13 +1390,14 @@ export interface MasiAddressSuggestion {
   where: string;
   /** The former name the text matched, when it is none of today's. */
   formerName: string | null;
-  /** A place's id: its own, or the one its postcode (the country), street or house is in. */
+  /** A place's id: its own, or the one it is in - a postcode's country, a street's too where no town was typed with it. */
   place: string;
   /** A postcode's own; a whole address's too, where its register has one. */
   postal: string | null;
+  /** Null too for a house of a village without streets ("Lhota 12"): the village is its place. */
   street: string | null;
   house: string | null;
-  /** Its point, "lat,lon"; null where masi holds none, and no distance from it can be asked. */
+  /** Its point, "lat,lon"; null where masi holds none (a whole country's street), and no distance from it can be asked. */
   near: string | null;
 }
 
@@ -2011,7 +2015,7 @@ export function fetchMasiJobs(
 
 /**
  * What a typed text may mean over every country at once, the likeliest first, a page at a time: a place by its name, a
- * postcode, and in a town named after a comma its streets and houses ("Luise tn 1, Tallinn").
+ * postcode, a street - once a country, or a town's named after a comma - and a house ("Luise tn 1, Tallinn").
  */
 export function fetchMasiAddresses(
   q: string,

@@ -76,7 +76,7 @@ function Option({
   );
 }
 
-/** The field: a town, a postcode, or a street or an address with its town after a comma typed, and what it may mean under it to choose from. */
+/** The field: a town, a postcode, a street or an address typed, best with its town after a comma, and what it may mean under it to choose from. */
 function AddressField({
   id,
   onChoose,
