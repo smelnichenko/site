@@ -64,7 +64,7 @@ function Option({
 }: Readonly<{ id: string; active: boolean; onPick: () => void; children: ReactNode }>) {
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus
-    <div
+    <div // NOSONAR typescript:S6819 a native <option> holds plain text and takes no press of its own under a text field
       id={id}
       role="option"
       aria-selected={active}
@@ -147,7 +147,11 @@ function AddressField({
           {!answer.error && items.length === 0 && (
             <output className="muted">No place matches.</output>
           )}
-          <div id={list} role="listbox" aria-label="Places">
+          <div // NOSONAR typescript:S6819 a <datalist> cannot show "town, Germany" beside a name, nor "more…"
+            id={list}
+            role="listbox"
+            aria-label="Places"
+          >
             {items.map((s, i) => (
               <Option
                 key={`${s.place}|${s.postal}|${s.street}|${s.house}|${s.what}`}

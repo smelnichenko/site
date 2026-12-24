@@ -19,7 +19,7 @@ export default function RowPlaces({
   const lines = places?.length
     ? places.map((p) => [placeWords(p), ...(p.km == null ? [] : [kmWords(p.km)])])
     : [otherwise ? [otherwise] : []];
-  if (after) lines[lines.length - 1].push(after);
+  if (after) lines.at(-1)?.push(after);
   return lines.map(([first, ...rest]) => (
     <div key={first ?? ''}>
       {first}

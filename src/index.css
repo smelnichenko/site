@@ -64,13 +64,20 @@ a.card-title {
   margin-bottom: 20px;
 }
 
+/* a side of the bar is as wide as its content, or as the bar where that is less: the logo stands in the middle while both
+   sides leave it there and gives way to the links where they need the room; what does not fit beside them goes under
+   them. (Held to half the bar, nine links broke "RSS Feeds" in two up to 1440 px, and made every page 1007 px wide on a
+   phone.) */
 .header-top {
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px 0;
   align-items: center;
 }
 
 .header-side {
   flex: 1;
+  min-width: fit-content;
 }
 
 .header-side:last-child {
@@ -121,6 +128,7 @@ a.card-title {
 
 .nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -156,21 +164,6 @@ a.card-title {
 /* on the links, not on the list of them: on a phone the list has no box of its own to fade */
 .nav.disabled a {
   opacity: 0.5;
-}
-
-/* a side of the bar is as wide as its content, or as the bar where that is less: the logo stands in the middle while both
-   sides leave it there and gives way to the links where they need the room; what does not fit beside them goes under
-   them. (Held to half the bar, nine links broke "RSS Feeds" in two up to 1440 px, and made every page 1007 px wide on a
-   phone.) */
-.header-top {
-  flex-wrap: wrap;
-  gap: 6px 0;
-}
-.header-side {
-  min-width: fit-content;
-}
-.nav {
-  flex-wrap: wrap;
 }
 
 /* where the bar takes more than one row - a phone, or six links and more up to 1023 px - its parts follow one another like
