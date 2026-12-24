@@ -31,6 +31,7 @@ import LoadingButton from '../../components/LoadingButton';
 import { badgeClass, errorMessage, formatDateTime, noteClass, pageParam } from './format';
 import MasiTable from '../../components/MasiTable';
 import PictureStatus from './PictureStatus';
+import SourcePause from './SourcePause';
 import AiBudget from './AiBudget';
 import LaneSwitches from './LaneSwitches';
 import { factNotes, showOf, SHOW_WORDS, SHOWS } from './sourceStates';
@@ -259,7 +260,8 @@ function SourceFilters({
 
 /**
  * The collector agents, a page at a time - a few hundred, and a list read whole grows with them: search a key or a
- * name, show one state or group with how many each lists, sorted by masi; enable, cron, requests a day, run now, and an opened source's config and last runs.
+ * name, show one state or group with how many each lists, sorted by masi; enable, cron, requests a day and the pause
+ * between them, run now, and an opened source's config and last runs.
  * With `sourceId` (the route /masi/sources/:id), that source alone, opened. A source without a bean (FAILING) cannot be
  * enabled.
  */
@@ -504,6 +506,18 @@ export default function MasiSources({ sourceId }: Readonly<{ sourceId?: number }
     />
   );
 
+  /** The pause between a source's requests, `now` (a masi from before it sends none, and the page shows none). */
+  const pauseField = (s: MasiSource, now: number | null, after?: string) => (
+    <SourcePause
+      sourceKey={s.key}
+      ms={now}
+      after={after}
+      onSave={(ms, done) =>
+        void act(s.id, () => patchMasiSource(s.id, { minIntervalMs: ms }), done)
+      }
+    />
+  );
+
   /**
    * A source's health: its badge (running while it runs), how far a run has got, its failures, its last note, and what
    * its facts say (masi makes a source with one degraded: these lines say why).
@@ -638,11 +652,12 @@ export default function MasiSources({ sourceId }: Readonly<{ sourceId?: number }
               <MasiTable
                 label="Sources"
                 className="masi-sources-table"
-                // sized for what the cells hold at the narrowest (940 px, so a 1024 px screen holds it whole): the
-                // longest kind unbroken (119 px with its padding), the cron field (154 px), the widest health badge
-                // (140 px), "Requests/" sorted (it breaks after the slash) and the cap field, the two actions stacked
-                // (109 px) - measured in the layout harness, 2026-11-18
-                columns={['17%', '13%', '17%', '14%', '15%', '12%', '12%']}
+                // sized for what the cells hold at the narrowest (940 px, so a 1024 px screen holds it whole): a name's
+                // longest word, "(SmartRecruiters)" (152 px with its padding), the longest kind unbroken (119 px), the
+                // cron field (154 px), the pause's word, field and unit on one line under the cap (148 px), the widest
+                // health badge (140 px), the two actions stacked (109 px) - measured in the layout harness, 2026-11-18
+                // and 2026-12-24
+                columns={['16.3%', '12.9%', '16.4%', '16%', '14.9%', '11.8%', '11.7%']}
                 minWidth={940}
               >
                 <thead>
@@ -682,7 +697,15 @@ export default function MasiSources({ sourceId }: Readonly<{ sourceId?: number }
                           {s.kind.toLowerCase()} · {s.scope.toLowerCase()}
                         </td>
                         <td>{cronField(s)}</td>
-                        <td>{capField(s)}</td>
+                        <td>
+                          {capField(s)}
+                          {s.minIntervalMs !== undefined && (
+                            <div className="masi-source-pause">
+                              <span>pause</span>
+                              {pauseField(s, s.minIntervalMs)}
+                            </div>
+                          )}
+                        </td>
                         <td>{healthOf(s)}</td>
                         <td>{formatDateTime(s.lastSuccessAt)}</td>
                         <td className="badge-group">{actionsOf(s)}</td>
@@ -742,6 +765,14 @@ export default function MasiSources({ sourceId }: Readonly<{ sourceId?: number }
               <dd>{cronField(own)}</dd>
               <dt>Requests/day</dt>
               <dd>{capField(own)}</dd>
+              {own.minIntervalMs !== undefined && (
+                <>
+                  <dt>Pause</dt>
+                  <dd className="masi-source-pause">
+                    {pauseField(own, own.minIntervalMs, 'between requests')}
+                  </dd>
+                </>
+              )}
               <dt>Last success</dt>
               <dd>{formatDateTime(own.lastSuccessAt)}</dd>
             </dl>

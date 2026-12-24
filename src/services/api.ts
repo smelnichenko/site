@@ -1786,6 +1786,11 @@ export interface MasiSource {
   nextRunAt: string | null;
   enabled: boolean;
   configJson: string | null;
+  /**
+   * The pause between two of its requests in milliseconds, as a run reads it from its config: 0 for none, null when what
+   * the config holds cannot be read. Absent from a masi before it.
+   */
+  minIntervalMs?: number | null;
   termsNote: string | null;
   health: string;
   consecutiveFailures: number;
@@ -2846,9 +2851,18 @@ export function patchMasiAiBudget(change: MasiAiBudgetChange): Promise<MasiAiBud
   return masiSend('/ai-budget', 'PATCH', change, 'save the AI budget');
 }
 
+/**
+ * `minIntervalMs`: the pause between its requests, 0 for none, its other settings untouched; masi answers 400 to what is no
+ * whole number of milliseconds, a text among them.
+ */
 export function patchMasiSource(
   id: number,
-  patch: { cron?: string; enabled?: boolean; configJson?: string },
+  patch: {
+    cron?: string;
+    enabled?: boolean;
+    configJson?: string;
+    minIntervalMs?: number | string;
+  },
 ): Promise<MasiSource> {
   return masiSend(`/sources/${id}`, 'PATCH', patch, 'save the source');
 }
