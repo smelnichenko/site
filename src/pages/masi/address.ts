@@ -33,8 +33,9 @@ export function addressWords({ name, where }: MasiAddressSuggestion): string {
 export function useAddress(): AddressChoice {
   const [params, setParams] = useSearchParams();
   const [words, place, postal, street, house, near, km] = KEYS.map((key) => params.get(key) ?? '');
+  const asked = km.trim().replace(',', '.'); // "12,5" is twelve and a half; anything else goes to masi as typed
   const query = useMemo<MasiAddressQuery>(() => {
-    if (!km) {
+    if (!asked) {
       return {
         place: place || undefined,
         postal: postal || undefined,
@@ -43,8 +44,10 @@ export function useAddress(): AddressChoice {
       };
     }
     // a place is measured from its edge, by its id; a postcode, a street or a house has no edge: from its point
-    return postal || street ? { near: near || undefined, km } : { place: place || undefined, km };
-  }, [place, postal, street, house, near, km]);
+    return postal || street
+      ? { near: near || undefined, km: asked }
+      : { place: place || undefined, km: asked };
+  }, [place, postal, street, house, near, asked]);
 
   function change(values: Partial<Record<(typeof KEYS)[number], string | null>>, replace = false) {
     const next = new URLSearchParams(params);
@@ -62,7 +65,7 @@ export function useAddress(): AddressChoice {
     measurable: near !== '' || km !== '',
     km,
     query,
-    order: (sort) => (km ? sort.replace(/^location,/, 'distance,') : sort),
+    order: (sort) => (asked ? sort.replace(/^location,/, 'distance,') : sort),
     choose: (chosen) =>
       change({
         address: chosen && addressWords(chosen),

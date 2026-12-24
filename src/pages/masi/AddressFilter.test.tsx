@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import type { MasiAddressSuggestion } from '../../services/api';
 import MasiCompanies from './MasiCompanies';
 import MasiJobs from './MasiJobs';
@@ -89,13 +90,51 @@ function offers(...content: MasiAddressSuggestion[]) {
   });
 }
 
+const named = (name: string): MasiAddressSuggestion => ({ ...saale, name, place: name });
+
+/**
+ * masi answering when the test says so: each time it was asked - the text, the page, whether it was called off - and
+ * `answer` with the lines of that page and how many there are in all.
+ */
+function answeredByHand() {
+  const asks: Array<{
+    q: string;
+    page: number;
+    signal?: AbortSignal;
+    answer: (names: string[], total?: number) => Promise<void>;
+  }> = [];
+  vi.mocked(api.fetchMasiAddresses).mockImplementation(
+    (q, page, size, signal) =>
+      new Promise((resolve) => {
+        asks.push({
+          q,
+          page,
+          signal,
+          answer: (names, total = names.length) =>
+            act(async () => {
+              resolve({
+                content: names.map(named),
+                page,
+                size,
+                totalElements: total,
+              });
+              await Promise.resolve();
+            }),
+        });
+      }),
+  );
+  return asks;
+}
+const lines = () => screen.queryAllByRole('option', { name: /Germany|more/ });
+const names = () => lines().map((o) => o.textContent.replace(' - town, Germany', ''));
+
 /** Types into the field and takes the one suggestion there is. */
 async function choose(suggestion: MasiAddressSuggestion) {
   offers(suggestion);
   await userEvent.type(field(), 'x');
   const list = await screen.findByRole('listbox', { name: 'Places' });
   await userEvent.click(within(list).getByRole('option'));
-  await screen.findByRole('button', { name: /×$/ });
+  await screen.findByRole('button', { name: /^remove / });
 }
 
 async function within25() {
@@ -158,7 +197,9 @@ describe('AddressFilter', () => {
     await userEvent.selectOptions(screen.getByLabelText('How far'), 'in this place');
     await waitFor(() => expect(asked()).toEqual({ place: '23' }));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Halle, Holzminden, Germany ×' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'remove Halle, Holzminden, Germany' }),
+    );
     await waitFor(() => expect(asked()).toEqual({}));
     expect(field()).toHaveFocus();
   });
@@ -181,13 +222,15 @@ describe('AddressFilter', () => {
     await choose({ ...holzminden, near: null });
     await waitFor(() => expect(asked()).toEqual({ place: '23' }));
     expect(screen.queryByLabelText('How far')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Halle, Holzminden, Germany ×' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'remove Halle, Holzminden, Germany' })).toHaveFocus();
   });
 
   it('is in the page address: a link opens with the place and the distance, and says how far each one is', async () => {
     open('/masi/companies?address=Halle,+Germany&place=23&near=50.7,4.2&km=25&sort=location,asc');
-    expect(await screen.findByRole('button', { name: 'Halle, Germany ×' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Distance in km')).toHaveValue(25);
+    expect(
+      await screen.findByRole('button', { name: 'remove Halle, Germany' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Distance in km')).toHaveValue('25');
     expect(asked()).toEqual({ place: '23', km: '25' });
     expect(vi.mocked(api.fetchMasiCompanies).mock.lastCall?.[0].sort).toBe('distance,asc');
     expect(await screen.findByText('3.1 km')).toBeInTheDocument();
@@ -199,8 +242,8 @@ describe('AddressFilter', () => {
 
   it('shows a place of a link without its words: the filter is on', async () => {
     open('/masi/companies?place=Prague&km=25');
-    expect(await screen.findByRole('button', { name: 'Prague ×' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Distance in km')).toHaveValue(25);
+    expect(await screen.findByRole('button', { name: 'remove Prague' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Distance in km')).toHaveValue('25');
     expect(asked()).toEqual({ place: 'Prague', km: '25' });
   });
 
@@ -242,11 +285,151 @@ describe('AddressFilter', () => {
     expect(screen.queryByRole('option', { name: 'more…' })).not.toBeInTheDocument();
   });
 
+  it('never shows, nor takes, an older text’s suggestions under a newer one', async () => {
+    const asks = answeredByHand();
+    open();
+    await userEvent.type(field(), 'Tar');
+    await asks[2].answer(['Tarvastu', 'Tarnów']);
+    expect(names()).toEqual(['Tarvastu', 'Tarnów']);
+
+    await userEvent.type(field(), 'tu');
+    expect(names()).toEqual([]);
+    expect(field()).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.keyboard('{Enter}');
+    expect(field()).toHaveValue('Tartu'); // nothing taken
+    expect(asked()).toEqual({});
+    await asks[3].answer(['Tartas']); // "Tart", late
+    expect(names()).toEqual([]);
+    await asks[4].answer(['Tartu linn']);
+    expect(names()).toEqual(['Tartu linn']);
+
+    await userEvent.clear(field());
+    await userEvent.type(field(), 'X');
+    expect(names()).toEqual([]);
+  });
+
+  it('calls off the question a newer text overtook, and the last one when the page is left', async () => {
+    const asks = answeredByHand();
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/masi/companies']}>
+        <MasiCompanies />
+      </MemoryRouter>,
+    );
+    await userEvent.type(field(), 'Ta');
+    expect(asks.map(({ q, signal }) => [q, signal?.aborted])).toEqual([
+      ['T', true],
+      ['Ta', false],
+    ]);
+    unmount();
+    expect(asks[1].signal?.aborted).toBe(true);
+  });
+
+  it('"more…" pressed twice before the answer asks for the next page once, and skips none', async () => {
+    const page = (n: number) => Array.from({ length: 10 }, (_, i) => `Halle ${n * 10 + i}`);
+    const asks = answeredByHand();
+    open();
+    await userEvent.type(field(), 'H');
+    await asks[0].answer(page(0), 25);
+    const more = screen.getByRole('option', { name: 'more…' });
+    await userEvent.dblClick(more);
+    expect(asks.map((a) => a.page)).toEqual([0, 1]);
+    await asks[1].answer(page(1), 25);
+    expect(names()).toEqual([...page(0), ...page(1), 'more…']);
+    await userEvent.click(screen.getByRole('option', { name: 'more…' }));
+    expect(asks.map((a) => a.page)).toEqual([0, 1, 2]);
+    await asks[2].answer(page(2).slice(0, 5), 25);
+    expect(names()).toEqual([...page(0), ...page(1), ...page(2).slice(0, 5)]);
+  });
+
+  it('goes up as well as down, and says to a screen reader where it is', async () => {
+    open();
+    expect(field()).toHaveAttribute('aria-expanded', 'false');
+    expect(field()).not.toHaveAttribute('aria-activedescendant');
+    await userEvent.type(field(), 'Halle');
+    const [first, second] = [
+      await screen.findByRole('option', { name: /Saale/ }),
+      screen.getByRole('option', { name: /Holzminden/ }),
+    ];
+    const at = (option: HTMLElement) => {
+      expect(option).toHaveAttribute('aria-selected', 'true');
+      expect(field()).toHaveAttribute('aria-activedescendant', option.id);
+    };
+    expect(field()).toHaveAttribute('aria-expanded', 'true');
+    expect(field()).toHaveAttribute('aria-autocomplete', 'list');
+    expect(field()).toHaveAttribute('aria-controls', screen.getByRole('listbox').id);
+    at(first);
+    await userEvent.keyboard('{ArrowDown}');
+    at(second);
+    expect(first).toHaveAttribute('aria-selected', 'false');
+    await userEvent.keyboard('{ArrowUp}');
+    at(first);
+    await userEvent.keyboard('{ArrowUp}'); // nothing above the first
+    at(first);
+  });
+
+  it('Enter takes the line, "more…" too, and does not press the form’s Search', async () => {
+    const asks = answeredByHand();
+    open();
+    await userEvent.type(screen.getByLabelText('Search name or registry code'), 'kivi');
+    await userEvent.type(field(), 'H');
+    await asks[0].answer(['Halle'], 2);
+    await userEvent.keyboard('{ArrowDown}{Enter}'); // "more…": the field stays, and the form with it
+    await asks[1].answer(['Hallein'], 2);
+    await userEvent.keyboard('{ArrowUp}{Enter}');
+    await waitFor(() => expect(asked()).toEqual({ place: 'Halle' }));
+    const searched = vi.mocked(api.fetchMasiCompanies).mock.calls.map(([filter]) => filter.q);
+    expect(new Set(searched)).toEqual(new Set([undefined]));
+  });
+
+  it('one step back takes the whole distance off, not its last digit', async () => {
+    function Back() {
+      const navigate = useNavigate();
+      return (
+        <button type="button" onClick={() => void navigate(-1)}>
+          back
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={['/masi/companies']}>
+        <Back />
+        <Routes>
+          <Route path="/masi/companies" element={<MasiCompanies />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await choose(holzminden);
+    await userEvent.selectOptions(screen.getByLabelText('How far'), 'within');
+    await userEvent.type(screen.getByLabelText('Distance in km'), '125');
+    await waitFor(() => expect(asked()).toEqual({ place: '23', km: '125' }));
+    await userEvent.click(screen.getByRole('button', { name: 'back' }));
+    await waitFor(() => expect(asked()).toEqual({ place: '23' }));
+    expect(screen.getByLabelText('Distance in km')).toHaveValue('');
+    await userEvent.click(screen.getByRole('button', { name: 'back' }));
+    await waitFor(() => expect(asked()).toEqual({}));
+  });
+
+  it.each([
+    ['12,5', '12.5'], // a comma is the decimal point
+    ['12.5', '12.5'],
+    // the rest is masi's to answer, as it was typed
+    ['0', '0'],
+    ['-5', '-5'],
+    ['abc', 'abc'],
+  ])('a distance typed "%s" asks for km=%s', async (typed, km) => {
+    open();
+    await choose(holzminden);
+    await userEvent.selectOptions(screen.getByLabelText('How far'), 'within');
+    await userEvent.type(screen.getByLabelText('Distance in km'), typed);
+    await waitFor(() => expect(asked()).toEqual({ place: '23', km }));
+    expect(screen.getByLabelText('Distance in km')).toHaveValue(typed);
+  });
+
   it('says when nothing matches, and when the search is down, in the place of the suggestions', async () => {
     offers();
     open();
     await userEvent.type(field(), 'x');
-    expect(await screen.findByText('No place matches.')).toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent('No place matches.');
     vi.mocked(api.fetchMasiAddresses).mockRejectedValue(
       Object.assign(new Error('the search by address is not available now'), { status: 503 }),
     );
@@ -259,56 +442,86 @@ describe('AddressFilter', () => {
   });
 });
 
-describe('a list asked by place while the search is down', () => {
-  const down = Object.assign(new Error('the search by address is not available now'), {
-    status: 503,
-  });
-  const answer = (content: object[]) => ({
-    content,
-    page: 0,
-    size: 50,
-    totalElements: content.length,
-  });
-  const job = { id: 7, title: 'Tarkvaraarendaja', status: 'OPEN', sources: [], reopenedCount: 0 };
-  const person = { id: 9, name: 'Maarika Tammesalu', ties: [] };
+type Read = 'fetchMasiJobs' | 'fetchMasiCompanies' | 'fetchMasiPersons';
+const job = { id: 7, title: 'Tarkvaraarendaja', status: 'OPEN', sources: [], reopenedCount: 0 };
+const person = { id: 9, name: 'Maarika Tammesalu', ties: [] };
 
-  it.each<
-    [
-      string,
-      ReactElement,
-      'fetchMasiJobs' | 'fetchMasiCompanies' | 'fetchMasiPersons',
-      object,
-      string,
-    ]
-  >([
-    ['jobs', <MasiJobs key="j" />, 'fetchMasiJobs', job, 'Tarkvaraarendaja'],
-    ['companies', <MasiCompanies key="c" />, 'fetchMasiCompanies', row, 'Kivilaev OÜ'],
-    ['persons', <MasiPersons key="p" />, 'fetchMasiPersons', person, 'Maarika Tammesalu'],
-  ])(
-    '%s: one line where the rows would be, and the whole list again without the place',
-    async (list, page, fetch, one, name) => {
-      const read = (asked: { place?: string }) =>
-        asked.place ? Promise.reject(down) : Promise.resolve(answer([one]));
-      vi.mocked(api[fetch]).mockImplementation(read as never);
-      renderAt(`/masi/${list}`, `/masi/${list}`, page);
-      await screen.findByRole('link', { name });
-      await choose(holzminden);
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        /^Search by place is not available now\.$/,
-      );
-      expect(screen.queryByRole('table')).not.toBeInTheDocument();
-      expect(screen.queryByText(/^Loading/)).not.toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Halle, Holzminden, Germany ×' }));
-      expect(await screen.findByRole('link', { name })).toBeInTheDocument();
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    },
-  );
+describe.each<[string, ReactElement, Read, object, string]>([
+  ['jobs', <MasiJobs key="j" />, 'fetchMasiJobs', job, 'Tarkvaraarendaja'],
+  ['companies', <MasiCompanies key="c" />, 'fetchMasiCompanies', row, 'Kivilaev OÜ'],
+  ['persons', <MasiPersons key="p" />, 'fetchMasiPersons', person, 'Maarika Tammesalu'],
+])('the list of %s', (list, page, fetch, one, name) => {
+  const down = Object.assign(new Error('masi is starting'), { status: 503 });
 
-  it('a 503 of a list not asked by place is that list’s own error', async () => {
-    vi.mocked(api.fetchMasiCompanies).mockRejectedValue(
-      Object.assign(new Error('masi is starting'), { status: 503 }),
+  /** masi answers the list, but for what `refused` says. */
+  function answers(refused: (asked: { place?: string }) => boolean) {
+    const read = (asked: { place?: string }) =>
+      refused(asked)
+        ? Promise.reject(down)
+        : Promise.resolve({ content: [one], page: 0, size: 50, totalElements: 1 });
+    vi.mocked(api[fetch]).mockReset();
+    vi.mocked(api[fetch]).mockImplementation(read as never);
+  }
+
+  it('asked by place while the search is down: one line where the rows would be, and the whole list again without the place', async () => {
+    answers((asked) => asked.place !== undefined);
+    renderAt(`/masi/${list}`, `/masi/${list}`, page);
+    await screen.findByRole('link', { name });
+    await choose(holzminden);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /^Search by place is not available now\.$/,
     );
-    open();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Loading/)).not.toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'remove Halle, Holzminden, Germany' }),
+    );
+    expect(await screen.findByRole('link', { name })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('a 503 without a place is the list’s own error', async () => {
+    answers(() => true);
+    renderAt(`/masi/${list}`, `/masi/${list}`, page);
     expect(await screen.findByRole('alert')).toHaveTextContent('masi is starting');
+  });
+
+  it('its Location column sorts by town, and by the distance while one is chosen', async () => {
+    answers(() => false);
+    renderAt(`/masi/${list}?place=23&near=1,2&km=5&sort=location,desc`, `/masi/${list}`, page);
+    await screen.findByRole('link', { name });
+    expect(vi.mocked(api[fetch]).mock.lastCall?.[0]).toMatchObject({ sort: 'distance,desc' });
+    await userEvent.selectOptions(screen.getByLabelText('How far'), 'in this place');
+    await waitFor(() =>
+      expect(vi.mocked(api[fetch]).mock.lastCall?.[0]).toMatchObject({ sort: 'location,desc' }),
+    );
+  });
+});
+
+describe('the Order menu of the jobs', () => {
+  it('has "nearest first" while a distance is chosen, and only then', async () => {
+    vi.mocked(api.fetchMasiJobs).mockResolvedValue({
+      content: [job],
+      page: 0,
+      size: 50,
+      totalElements: 1,
+    } as unknown as Awaited<ReturnType<typeof api.fetchMasiJobs>>);
+    renderAt('/masi/jobs?address=Halle&place=23&near=1,2', '/masi/jobs', <MasiJobs />);
+    await screen.findByRole('link', { name: 'Tarkvaraarendaja' });
+    const order = screen.getByLabelText('Order');
+    expect(within(order).queryByRole('option', { name: 'nearest first' })).not.toBeInTheDocument();
+    await within25();
+    await userEvent.selectOptions(
+      order,
+      await within(order).findByRole('option', { name: 'nearest first' }),
+    );
+    await waitFor(() =>
+      expect(vi.mocked(api.fetchMasiJobs).mock.lastCall?.[0]).toMatchObject({
+        sort: 'distance,asc',
+        km: '25',
+      }),
+    );
+    expect(order).toHaveDisplayValue('nearest first');
+    expect(within(order).queryByRole('option', { name: /column header/ })).not.toBeInTheDocument();
   });
 });

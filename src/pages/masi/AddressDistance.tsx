@@ -1,6 +1,9 @@
 import { useState } from 'react';
 
-/** Where around the chosen place a list looks: in it, or within the km typed - applied as they are typed. */
+/**
+ * Where around the chosen place a list looks: in it, or within the km typed - applied as they are typed. A text box: a
+ * browser's number box drops the comma many write ("12,5" became 125).
+ */
 export default function AddressDistance({
   km,
   onChange,
@@ -30,8 +33,9 @@ export default function AddressDistance({
       {within && (
         <label>
           <input
-            type="number"
-            step="any"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
             className="masi-km"
             aria-label="Distance in km"
             value={typed}

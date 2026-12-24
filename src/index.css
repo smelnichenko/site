@@ -57,6 +57,7 @@ a.card-title {
 }
 
 .header {
+  container-type: inline-size; /* its parts are measured by its own width */
   background: #1a1a2e;
   color: white;
   padding: 16px 20px;
@@ -85,6 +86,7 @@ a.card-title {
 .header-user {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 12px;
 }
 
@@ -95,6 +97,9 @@ a.card-title {
 }
 
 .btn-logout {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   background: #313143;
   color: #ddd;
   border: none;
@@ -102,7 +107,7 @@ a.card-title {
   font-size: 0.85rem;
   font-weight: 500;
   font-family: inherit;
-  border-radius: 20px;
+  border-radius: 22px;
   cursor: pointer;
   transition:
     background 0.15s,
@@ -119,9 +124,13 @@ a.card-title {
   gap: 6px;
 }
 
+/* as tall as a finger, and Logout beside them */
 .nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   padding: 6px 16px;
-  border-radius: 20px;
+  border-radius: 22px;
   font-size: 0.85rem;
   font-weight: 500;
   color: #ddd;
@@ -143,16 +152,19 @@ a.card-title {
 
 .nav.disabled {
   pointer-events: none;
+}
+/* on the links, not on the list of them: on a phone the list has no box of its own to fade */
+.nav.disabled a {
   opacity: 0.5;
 }
 
-/* a link's words stay on one line. A side of the bar is as wide as its content, or as the bar where that is less: the logo
-   stands in the middle while both sides leave it there and gives way to the links where they need the room; what does not
-   fit beside them goes under them, and on a phone the links go on to a next line. (Held to half the bar, nine links broke
-   "RSS Feeds" in two up to 1440 px, and made every page 1007 px wide on a phone.) */
+/* a side of the bar is as wide as its content, or as the bar where that is less: the logo stands in the middle while both
+   sides leave it there and gives way to the links where they need the room; what does not fit beside them goes under
+   them. (Held to half the bar, nine links broke "RSS Feeds" in two up to 1440 px, and made every page 1007 px wide on a
+   phone.) */
 .header-top {
   flex-wrap: wrap;
-  row-gap: 8px;
+  gap: 6px 0;
 }
 .header-side {
   min-width: fit-content;
@@ -160,8 +172,45 @@ a.card-title {
 .nav {
   flex-wrap: wrap;
 }
-.nav a {
-  white-space: nowrap;
+
+/* where the bar takes more than one row - a phone, or six links and more up to 1023 px - its parts follow one another like
+   words: the links, the logo after the last of them, then the user at the right end or, where there is no room, under
+   them. The user asks for no more than the logo leaves of a row (its 44 px and the gap), so a logo that starts a row never
+   has it for itself, whatever the e-mail's length, and takes all there is where it stands alone (min-width wins over
+   max-width): the bar is as low as its parts allow */
+@media (max-width: 1023px) {
+  .header-top:has(.nav a:nth-child(6)) {
+    column-gap: 6px;
+  }
+  .header-top:has(.nav a:nth-child(6)) > .header-side:first-child,
+  .header-top:has(.nav a:nth-child(6)) .nav {
+    display: contents;
+  }
+  .header-top:has(.nav a:nth-child(6)) > .header-side:last-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .header-top:has(.nav a:nth-child(6)) .header-user {
+    min-width: 100%;
+    max-width: calc(100cqw - 50px);
+  }
+}
+@media (max-width: 767px) {
+  .header-top:has(.nav) {
+    column-gap: 6px;
+  }
+  .header-top:has(.nav) > .header-side:first-child,
+  .header-top:has(.nav) .nav {
+    display: contents;
+  }
+  .header-top:has(.nav) > .header-side:last-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .header-top:has(.nav) .header-user {
+    min-width: 100%;
+    max-width: calc(100cqw - 50px);
+  }
 }
 
 .loading-overlay {
@@ -1477,6 +1526,7 @@ a.muted,
 }
 .masi-address-list > .muted,
 .masi-address-list [role='option'] {
+  display: block;
   padding: 10px 8px;
 }
 .masi-address-list [role='option'] {
@@ -1501,7 +1551,12 @@ a.muted,
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .masi .masi-address-filter > .status-badge {
+    min-height: 44px;
+    border-radius: 22px;
+  }
 }
 .masi-filters .masi-km {
   width: 5rem;

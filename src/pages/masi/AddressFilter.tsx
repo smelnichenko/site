@@ -4,41 +4,55 @@ import { isSearchDown, SEARCH_DOWN, type AddressChoice } from './address';
 import AddressDistance from './AddressDistance';
 import { errorMessage } from './format';
 
-interface Found {
+/** What masi answered to a text: what it may mean, or why there is no answer. */
+interface Answer {
+  q: string;
   items: MasiAddressSuggestion[];
   total: number;
+  error: string | null;
 }
 
 /** How many the list under the field offers at once; its last line brings the next ones. */
 const SUGGESTIONS = 10;
 
-/** What a typed text may mean, read a page at a time: `more` adds the next page. */
+/**
+ * What a typed text may mean, read a page at a time: `more` adds the next page. Null until masi has answered this very
+ * text: what it said to an older one is never shown under a newer one, nor chosen from.
+ */
 function useSuggestions(q: string) {
   const [asked, setAsked] = useState({ q, page: 0 });
-  const [found, setFound] = useState<Found | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
   if (asked.q !== q) setAsked({ q, page: 0 });
 
   useEffect(() => {
     if (!asked.q) return undefined;
     const controller = new AbortController();
     fetchMasiAddresses(asked.q, asked.page, SUGGESTIONS, controller.signal)
-      .then((p) => {
-        setFound((before) => ({
-          items: asked.page > 0 && before ? [...before.items, ...p.content] : p.content,
+      .then((p) =>
+        setAnswer((before) => ({
+          q: asked.q,
+          // the pages before this one stay: none for the first, so another text's lines never do
+          items: [...(before?.items.slice(0, asked.page * SUGGESTIONS) ?? []), ...p.content],
           total: p.totalElements,
-        }));
-        setError(null);
-      })
+          error: null,
+        })),
+      )
       .catch((e: unknown) => {
         if (controller.signal.aborted) return;
-        setFound(null);
-        setError(isSearchDown(e) ? SEARCH_DOWN : errorMessage(e, 'Failed to find the address'));
+        const error = isSearchDown(e) ? SEARCH_DOWN : errorMessage(e, 'Failed to find the address');
+        setAnswer({ q: asked.q, items: [], total: 0, error });
       });
     return () => controller.abort();
   }, [asked]);
 
-  return { found, error, more: () => setAsked({ q: asked.q, page: asked.page + 1 }) };
+  const fresh = answer?.q === q ? answer : null;
+  /** The page after the ones held: pressed again before it is there, nothing more is asked, never the page after it. */
+  function more() {
+    const page = Math.ceil((fresh?.items.length ?? 0) / SUGGESTIONS);
+    setAsked((now) => (now.q === q && now.page === page ? now : { q, page }));
+  }
+
+  return { answer: fresh, more };
 }
 
 /** One line of the list. The keys are the field's (aria-activedescendant): a line takes no focus of its own. */
@@ -71,11 +85,11 @@ function AddressField({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const list = useId();
-  const { found, error, more } = useSuggestions(typed.trim());
-  const items = found?.items ?? [];
-  const hasMore = items.length < (found?.total ?? 0);
+  const { answer, more } = useSuggestions(typed.trim());
+  const items = answer?.items ?? [];
+  const hasMore = items.length < (answer?.total ?? 0);
   const last = items.length - (hasMore ? 0 : 1);
-  const shown = open && typed.trim() !== '' && (found !== null || error !== null);
+  const shown = open && typed.trim() !== '' && answer !== null;
 
   useEffect(() => {
     if (shown) document.getElementById(`${list}-${active}`)?.scrollIntoView({ block: 'nearest' });
@@ -125,12 +139,14 @@ function AddressField({
       />
       {shown && (
         <div className="masi-address-list">
-          {error && (
+          {answer.error && (
             <div className="muted" role="alert">
-              {error}
+              {answer.error}
             </div>
           )}
-          {!error && items.length === 0 && <div className="muted">No place matches.</div>}
+          {!answer.error && items.length === 0 && (
+            <output className="muted">No place matches.</output>
+          )}
           <div id={list} role="listbox" aria-label="Places">
             {items.map((s, i) => (
               <Option
@@ -194,7 +210,12 @@ export default function AddressFilter({
     <div className="masi-address-filter" ref={box}>
       {address.words ? (
         <>
-          <button type="button" className="status-badge" onClick={() => choose(null)}>
+          <button
+            type="button"
+            className="status-badge"
+            aria-label={`remove ${address.words}`}
+            onClick={() => choose(null)}
+          >
             {address.words} ×
           </button>
           {address.measurable && (
