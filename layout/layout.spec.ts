@@ -2381,11 +2381,13 @@ for (const fits of [false, true]) {
 }
 
 /**
- * The site's own top bar with every link it can have: nothing of it past the screen - it was 1007 px wide on any phone,
- * the page with it - and each link where a finger or a pointer reaches it. From 1024 px it is the one row it was.
+ * The site's own top bar with every link it can have: nothing of it past the screen (it was 1007 px wide on any phone,
+ * the page with it), nothing over another, each link where a finger or a pointer reaches it and one line high - "RSS
+ * Feeds" broke in two up to 1440 px, and every link, the active one's pill too, was as tall as two lines. One row where
+ * it fits, the logo in the middle where the links leave it there.
  */
-for (const width of [320, 360, 390, 600, 768, 1023, 1024, 1366]) {
-  test(`the top bar holds inside the screen, every link reachable, at ${width} px`, async ({
+for (const width of [320, 360, 390, 600, 768, 1023, 1024, 1280, 1366, 1440, 1920]) {
+  test(`the top bar holds inside the screen, every link whole and reachable, at ${width} px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -2402,8 +2404,18 @@ for (const width of [320, 360, 390, 600, 768, 1023, 1024, 1366]) {
       const boxes = parts.map((e) => ({ e, r: e.getBoundingClientRect() }));
       const name = (e: Element) => e.textContent.trim() || 'the logo';
       const view = document.documentElement.clientWidth;
+      const links = [...document.querySelectorAll('.header .nav a')];
+      const textLines = (e: Element) => {
+        const words = document.createRange();
+        words.selectNodeContents(e);
+        return new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size;
+      };
+      const logo = document.querySelector('.header-logo')!.getBoundingClientRect();
       return {
-        links: document.querySelectorAll('.header .nav a').length,
+        links: links.length,
+        broken: links.filter((e) => textLines(e) > 1).map(name),
+        emailLines: textLines(document.querySelector('.header-username')!),
+        tallest: Math.max(...links.map((e) => e.getBoundingClientRect().height)),
         page: document.documentElement.scrollWidth - view,
         outside: boxes.filter(({ r }) => r.left < 0 || r.right > view).map(({ e }) => name(e)),
         covered: boxes
@@ -2412,14 +2424,30 @@ for (const width of [320, 360, 390, 600, 768, 1023, 1024, 1366]) {
               !e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)),
           )
           .map(({ e }) => name(e)),
+        over: boxes.flatMap((one, i) =>
+          boxes
+            .slice(i + 1)
+            .filter(
+              ({ r }) =>
+                Math.min(r.right, one.r.right) - Math.max(r.left, one.r.left) > 0.5 &&
+                Math.min(r.bottom, one.r.bottom) - Math.max(r.top, one.r.top) > 0.5,
+            )
+            .map(({ e }) => `${name(one.e)} and ${name(e)}`),
+        ),
         rows: new Set(boxes.map(({ r }) => Math.round((r.top + r.bottom) / 2 / 20))).size,
+        logoOffMiddle: Math.abs((logo.left + logo.right) / 2 - view / 2),
       };
     });
     expect(bar.links, 'every link the bar can have').toBe(9);
+    expect(bar.broken, 'no link broken in two').toEqual([]);
+    if (width >= 390) expect(bar.emailLines, 'the e-mail on one line').toBe(1);
+    expect(bar.tallest, 'a link is one line high').toBeLessThan(40);
     expect(bar.outside, 'nothing past the screen').toEqual([]);
+    expect(bar.over, 'nothing over another').toEqual([]);
     expect(bar.covered, 'nothing over a link').toEqual([]);
     expect(bar.page, 'the page as wide as the screen').toBeLessThanOrEqual(0);
-    if (width >= 1024) expect(bar.rows, 'one row').toBe(1);
+    if (width >= 1280) expect(bar.rows, 'one row').toBe(1);
+    if (width >= 1920) expect(bar.logoOffMiddle, 'the logo in the middle').toBeLessThan(2);
   });
 }
 

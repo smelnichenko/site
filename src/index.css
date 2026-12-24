@@ -146,23 +146,22 @@ a.card-title {
   opacity: 0.5;
 }
 
-/* narrower than the whole bar (nine links, the logo, the user: 1007 px, which a phone's page was as wide as): what does
-   not fit beside the links goes under them, and the links go on to a next line. A side is as wide as its content on one
-   line, or as the bar where that is less */
-@media (max-width: 1023px) {
-  .header-top {
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-  .header-side {
-    min-width: fit-content;
-  }
-  .nav {
-    flex-wrap: wrap;
-  }
-  .nav a {
-    white-space: nowrap;
-  }
+/* a link's words stay on one line. A side of the bar is as wide as its content, or as the bar where that is less: the logo
+   stands in the middle while both sides leave it there and gives way to the links where they need the room; what does not
+   fit beside them goes under them, and on a phone the links go on to a next line. (Held to half the bar, nine links broke
+   "RSS Feeds" in two up to 1440 px, and made every page 1007 px wide on a phone.) */
+.header-top {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.header-side {
+  min-width: fit-content;
+}
+.nav {
+  flex-wrap: wrap;
+}
+.nav a {
+  white-space: nowrap;
 }
 
 .loading-overlay {
