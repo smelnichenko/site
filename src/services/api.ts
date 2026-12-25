@@ -1384,7 +1384,10 @@ export interface MasiAddressQuery {
 export interface MasiAddressSuggestion {
   /** Its country's own name for it, "Tartu linn", "10115", "Luise tn 1" - after the English one typed: "Prague (Praha)". */
   name: string;
-  /** "country", "region", "municipality", "town", "village", "district", "postcode", "street"; null for a whole address. */
+  /**
+   * "country", "region", "municipality", "town", "village", "district", "postcode", "street"; "area" for one of Germany's
+   * uninhabited areas and "common land" for Spain's land held by several municipalities; null for a whole address.
+   */
   what: string | null;
   /** What tells it from the others of its name: "Holzminden, Germany"; empty for a country. */
   where: string;
