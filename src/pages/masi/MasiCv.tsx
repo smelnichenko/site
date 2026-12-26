@@ -327,9 +327,7 @@ function MasiCv() {
             style={{ width: '100%' }}
           />
         </div>
-        {errors?.length === 0 && (
-          <div className="status-badge success">Valid</div>
-        )}
+        {errors?.length === 0 && <div className="status-badge success">Valid</div>}
         {errors !== null && errors.length > 0 && (
           <div className="error" role="alert">
             <strong>The schema refuses this master:</strong>
