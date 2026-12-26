@@ -86,7 +86,7 @@ describe('hashcash', () => {
           iterations: target + 1,
         });
         expect(digest).toHaveBeenCalledTimes(target + 1);
-        const tried = digest.mock.calls.map((c) => new TextDecoder().decode(c[1] as Uint8Array));
+        const tried = digest.mock.calls.map((c) => new TextDecoder().decode(c[1]));
         expect(tried[0]).toBe('c:0');
         expect(tried[target]).toBe(`c:${target}`);
         expect(timeout).toHaveBeenCalledTimes(yields);
