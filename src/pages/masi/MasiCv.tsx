@@ -327,7 +327,7 @@ function MasiCv() {
             style={{ width: '100%' }}
           />
         </div>
-        {errors !== null && errors.length === 0 && (
+        {errors?.length === 0 && (
           <div className="status-badge success">Valid</div>
         )}
         {errors !== null && errors.length > 0 && (
