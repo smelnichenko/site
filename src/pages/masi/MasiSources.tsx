@@ -36,7 +36,7 @@ import AiBudget from './AiBudget';
 import LaneSwitches from './LaneSwitches';
 import { factNotes, showOf, SHOW_WORDS, SHOWS } from './sourceStates';
 
-/** A page of sources: the operator's choice (2026-11-18), as masi's own default. */
+/** A page of sources: masi's own default. */
 const PAGE_SIZE = 50;
 
 /** A draft the operator is still editing (differs from what the server had) survives the reload every action triggers. */
@@ -506,7 +506,7 @@ export default function MasiSources({ sourceId }: Readonly<{ sourceId?: number }
     />
   );
 
-  /** The pause between a source's requests, `now` (a masi from before it sends none, and the page shows none). */
+  /** The pause between a source's requests, `now` (an older masi sends none, and the page shows none). */
   const pauseField = (s: MasiSource, now: number | null, after?: string) => (
     <SourcePause
       sourceKey={s.key}
@@ -655,8 +655,7 @@ export default function MasiSources({ sourceId }: Readonly<{ sourceId?: number }
                 // sized for what the cells hold at the narrowest (940 px, so a 1024 px screen holds it whole): a name's
                 // longest word, "(SmartRecruiters)" (152 px with its padding), the longest kind unbroken (119 px), the
                 // cron field (154 px), the pause's word, field and unit on one line under the cap (148 px), the widest
-                // health badge (140 px), the two actions stacked (109 px) - measured in the layout harness, 2026-11-18
-                // and 2026-12-24
+                // health badge (140 px), the two actions stacked (109 px) - measured in the layout harness
                 columns={['16.3%', '12.9%', '16.4%', '16%', '14.9%', '11.8%', '11.7%']}
                 minWidth={940}
               >

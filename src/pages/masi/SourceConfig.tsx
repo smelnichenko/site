@@ -5,9 +5,8 @@ import { errorMessage, formatDateTime } from './format';
 import { readable } from './pictureRate';
 
 /**
- * Nothing about a source is invisible (ops plan 110 PR 4; the operator, 2026-11-08: "what kind of invisible configs we
- * have else?"): its whole config as masi holds it (a secret masked), and every change of its config, switch or schedule
- * with who made it - a migration, the operator, or masi itself.
+ * Nothing about a source is invisible: its whole config as masi holds it (a secret masked), and every change of its
+ * config, switch or schedule with who made it - a migration, the operator, or masi itself.
  */
 export function SourceConfig({
   id,

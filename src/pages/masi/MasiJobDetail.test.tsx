@@ -36,7 +36,7 @@ vi.mock('../../services/api', () => ({
   regenerateMasiPackage: vi.fn(),
   fetchMasiArtifact: vi.fn(),
   fetchMasiJobBookings: vi.fn().mockResolvedValue([]),
-  // sending switched off in masi (404): the panels offer no Send, as before it existed
+  // sending switched off in masi (404): the panels offer no Send
   fetchMasiSendPreview: vi.fn().mockResolvedValue(null),
   fetchMasiPackageSend: vi.fn().mockResolvedValue(null),
   sendMasiPackage: vi.fn(),
@@ -692,7 +692,7 @@ describe('MasiJobDetail', () => {
   });
 });
 
-/** The posting's terms as masi sends them since it reads them: every field present, null where the source said nothing. */
+/** The posting's terms as masi sends them: every field present, null where the source said nothing. */
 const unstated = {
   salaryMin: null,
   salaryMax: null,

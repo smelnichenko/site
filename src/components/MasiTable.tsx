@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
  * fits it is neither — a tab stop that scrolls nothing is only in the way.
  *
  * With {@code columns} (each column's share, e.g. '24%') the columns keep their widths whatever rows the page shows:
- * sized from the rows, they jumped every time a sort, a filter or a page brought other rows (the operator, 2026-11-08).
+ * sized from the rows, they would jump every time a sort, a filter or a page brings other rows.
  * {@code minWidth} is the narrowest the table may be; below it the table scrolls inside its card.
  */
 export default function MasiTable({

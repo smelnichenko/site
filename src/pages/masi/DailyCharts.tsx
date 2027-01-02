@@ -14,10 +14,10 @@ import type { MasiStatsDay } from '../../services/api';
 import { formatUsd } from './format';
 
 /**
- * The live stats day by day (the operator, 2026-11-08: "these should be charts"): what the tiles total, as it went. Each
- * chart has one axis; a pair of series carries a legend and its names at the lines' ends; a single series needs neither -
- * the title names it. Colours from the validated palette (ops plan 111's dataviz pass): blue first, orange second, in
- * that order on every chart. A table of the same numbers is there for a screen reader, and for anyone who wants figures.
+ * The live stats day by day: what the tiles total, as it went. Each chart has one axis; a pair of series carries a
+ * legend and its names at the lines' ends; a single series needs neither - the title names it. Colours from the
+ * validated palette: blue first, orange second, in that order on every chart. A table of the same numbers is there for
+ * a screen reader, and for anyone who wants figures.
  */
 const FIRST = '#2a78d6';
 const SECOND = '#eb6834';
@@ -101,8 +101,7 @@ function Pair({
             />
             {/* the series' own order, blue first: recharts sorts a legend by name unless told not to */}
             <Legend
-              // recharts 3.10 deprecates it for `position`, whose own default styles move the legend: a
-              // UI change, to be shown before it ships
+              // deprecated for `position`, whose own default styles move the legend
               // eslint-disable-next-line sonarjs/deprecation
               verticalAlign="top"
               height={28}

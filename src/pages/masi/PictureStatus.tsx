@@ -5,11 +5,8 @@ import { badgeClass, errorMessage } from './format';
 import { daysToClear, readable } from './pictureRate';
 
 /**
- * What the contact-picture lane is doing, on the Sources page.
- *
- * The lane collects a few contacts' pictures a tick in the background, and until this panel existed "switched off",
- * "asked and nobody had one" and "every attempt failed" looked identical from the outside - the only way to tell them
- * apart was a SQL query against contact_picture_lookup.
+ * What the contact-picture lane is doing, on the Sources page: the lane collects a few contacts' pictures a tick in the
+ * background, and the panel tells "switched off", "asked and nobody had one" and "every attempt failed" apart.
  */
 export default function PictureStatus() {
   const [status, setStatus] = useState<MasiPictureStatus | null>(null);

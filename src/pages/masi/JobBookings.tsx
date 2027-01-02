@@ -11,7 +11,7 @@ function when(e: MasiCalendarEvent): string {
 
 interface Props {
   jobId: number;
-  /** The job's bookings, loaded with the job itself: arriving late they pushed the note and its button down the page. */
+  /** The job's bookings, loaded with the job itself: arriving late they push the note and its button down the page. */
   events: MasiCalendarEvent[] | null;
   error: string | null;
   /** Set for a merged job: its bookings moved to the job it became, and a booking made here would be filed there. */

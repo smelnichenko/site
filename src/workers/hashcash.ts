@@ -1,6 +1,6 @@
 /**
  * Core Hashcash proof-of-work functions.
- * Extracted from the worker so they can be tested directly.
+ * Apart from the worker so they can be tested directly.
  */
 
 export interface SolveRequest {

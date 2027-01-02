@@ -292,7 +292,7 @@ describe('MasiJobs', () => {
   });
 
   it("asks masi for the URL's order as it is, and says so when masi refuses one it does not know", async () => {
-    // one rule for every list (ops plan 112): masi answers an unknown column with a 400, never a silent other order
+    // one rule for every list: masi answers an unknown column with a 400, never a silent other order
     vi.mocked(api.fetchMasiJobs).mockRejectedValue(new Error("unknown sort column 'salary'"));
     renderAt('/masi/jobs?sort=salary,asc', '/masi/jobs', <MasiJobs />);
     expect(await screen.findByText("unknown sort column 'salary'")).toBeInTheDocument();

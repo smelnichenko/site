@@ -14,7 +14,7 @@ const status = (over: Partial<MasiPictureStatus> = {}): MasiPictureStatus => ({
   enabled: true,
   face: false,
   perTick: 5,
-  // as masi sends them: Java Durations in ISO-8601 (the fixture said '10m' and hid that the page printed PT10M raw)
+  // as masi sends them: Java Durations in ISO-8601
   tick: 'PT10M',
   revisit: 'PT720H',
   contactsWithAPicture: 411,
@@ -37,7 +37,7 @@ describe('PictureStatus', () => {
     expect(await screen.findByText('collecting')).toBeInTheDocument();
     expect(screen.getByText('411')).toBeInTheDocument();
     expect(screen.getByText(/411 \/ 2643 \//)).toBeInTheDocument();
-    // 5 a tick, 144 ticks a day: 1440 contacts waiting is 2 days (read as 24 ticks a day from PT10M, it said 12)
+    // 5 a tick, 144 ticks a day: 1440 contacts waiting is 2 days
     expect(screen.getByText(/about 2 days at this rate/)).toBeInTheDocument();
   });
 

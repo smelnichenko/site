@@ -75,10 +75,8 @@ export function useHashcash(): UseHashcashReturn {
   return { enabled, solving, solve };
 }
 
-// Kept at module scope so it holds a stable identity across renders. When this
-// lived inside the component, the `solve` useCallback closed over a fresh copy
-// each render without listing it as a dependency, which made the memoization
-// unsound and prevented the React Compiler from preserving it.
+// At module scope so it holds a stable identity across renders: inside the
+// component, the `solve` useCallback would close over a fresh copy each render.
 function solveInWorker(
   workerRef: RefObject<Worker | null>,
   challenge: string,

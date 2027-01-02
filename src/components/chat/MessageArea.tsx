@@ -163,7 +163,7 @@ function MessageArea({ channel }: Readonly<MessageAreaProps>) {
 
   // Memoized on primitives (id, key version, encrypted flag) so the message effect can depend on it
   // without re-subscribing on every render. A plain function would be a new value each render, and
-  // omitting it from the deps left the effect decrypting with a stale key version after a rotation.
+  // omitting it from the deps would leave the effect decrypting with a stale key version after a rotation.
   const decryptMessages = useCallback(
     async (msgs: ChatMessage[]): Promise<ChatMessage[]> => {
       if (!isEncrypted) return msgs;
@@ -241,8 +241,7 @@ function MessageArea({ channel }: Readonly<MessageAreaProps>) {
         onEvent: (event) => void handleEvent(event),
       });
 
-      // Fallback poll kept while we soak the subscription path; drop
-      // once we're confident every page hands off cleanly.
+      // Fallback poll beside the subscription.
       const interval = setInterval(() => {
         void loadMessages();
       }, 30000);

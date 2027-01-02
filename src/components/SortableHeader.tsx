@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-/** A masi list's sortable column header (ops plan 112); the sort itself is in ./sorting. */
+/** A masi list's sortable column header; the sort itself is in ./sorting. */
 interface Props {
   /** The column's name as the list's endpoint (or its browser sort) knows it. */
   column: string;

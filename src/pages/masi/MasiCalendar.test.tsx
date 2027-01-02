@@ -233,9 +233,8 @@ describe('MasiCalendar', () => {
   });
 
   /**
-   * Two bookings at the same hour are two blocks side by side. Before the lane layout they were drawn one on top of
-   * the other at full width, so the second one hid the first completely — a 10:00 interview invisible under a 10:00
-   * call is a missed interview.
+   * Two bookings at the same hour are two blocks side by side: drawn one on top of the other at full width, the second
+   * would hide the first completely — a 10:00 interview invisible under a 10:00 call is a missed interview.
    */
   it('lays overlapping bookings out in lanes, and leaves a lone one the whole column', async () => {
     vi.mocked(api.fetchMasiCalendar).mockResolvedValue(

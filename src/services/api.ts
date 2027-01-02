@@ -1203,7 +1203,7 @@ export interface CvMaster {
   active: CvVersionMeta | null;
   yaml: string | null;
   completeness: CvCompleteness | null;
-  /** Every active version, one per language (absent from a masi older than per-language activation). */
+  /** Every active version, one per language (absent from an older masi). */
   actives?: CvVersionMeta[];
 }
 
@@ -1367,7 +1367,7 @@ export interface MasiRowPlace {
 }
 
 /**
- * What a list is asked for by address (ops plan 115), every part of one and the same address: in a place, a postcode, a
+ * What a list is asked for by address, every part of one and the same address: in a place, a postcode, a
  * street, a house - or within `km` of a place's edge or of a point (`near`). masi answers 503 while its search index is
  * down, or a country's houses cannot be looked up yet, and to nothing else; 400 to a name two places answer to.
  */
@@ -1436,8 +1436,8 @@ export interface MasiJob {
   places?: MasiRowPlace[] | null;
   remote: string | null;
   /**
-   * The source's own amounts in salaryCurrency per salaryPeriod (hourly and daily pay to the cent). A masi from before
-   * it read the unit sends whole numbers and none of the fields below: undefined is that masi, null is "not stated".
+   * The source's own amounts in salaryCurrency per salaryPeriod (hourly and daily pay to the cent). An older masi
+   * sends whole numbers and none of the fields below: undefined is that masi, null is "not stated".
    */
   salaryMin: number | null;
   salaryMax: number | null;
@@ -1791,7 +1791,7 @@ export interface MasiSource {
   configJson: string | null;
   /**
    * The pause between two of its requests in milliseconds, as a run reads it from its config: 0 for none, null when what
-   * the config holds cannot be read. Absent from a masi before it.
+   * the config holds cannot be read. Absent from an older masi.
    */
   minIntervalMs?: number | null;
   termsNote: string | null;
@@ -1802,10 +1802,10 @@ export interface MasiSource {
   lastError: string | null;
   running: boolean;
   /**
-   * What the source's alerts said, now its detail on this page (masi SourceFacts, as of the answer). A source with any
-   * of them is degraded (masi answers its health so): since when it has had no success for too long; since when it has
-   * counted no misses while still succeeding (none of its listings can close); how many hosts its last run was refused,
-   * and which - sorted, ", " between them (null for a run that kept no names). Empty for a source that does not fire.
+   * The source's detail on its page (masi SourceFacts, as of the answer). A source with any of them is degraded (masi
+   * answers its health so): since when it has had no success for too long; since when it has counted no misses while
+   * still succeeding (none of its listings can close); how many hosts its last run was refused, and which - sorted,
+   * ", " between them (null for a run that kept no names). Empty for a source that does not fire.
    */
   staleSince: string | null;
   notClosingSince: string | null;
@@ -1932,11 +1932,11 @@ export interface MasiDashboard {
     enabled: boolean;
     monthByPurpose: Record<string, number>;
     averagePackageCostMonth: number | null;
-    /** An API key is configured: without one nothing calls, whatever the switch (absent from a masi before the switch). */
+    /** An API key is configured: without one nothing calls, whatever the switch (absent from an older masi). */
     keyed?: boolean;
     /** The account's last refusal, kept until the API answers a call: null (or absent) when none is kept. */
     account?: MasiAccountRefusal | null;
-    /** Each lane's switch as its tick reads it (absent from a masi before them). */
+    /** Each lane's switch as its tick reads it (absent from an older masi). */
     analysisOn?: boolean;
     matchingOn?: boolean;
   };
@@ -1944,7 +1944,7 @@ export interface MasiDashboard {
     activeVersion: number | null;
     completeness: number | null;
     gaps: string[];
-    /** Every active CV, one per language, the primary first (absent from a masi before per-language views). */
+    /** Every active CV, one per language, the primary first (absent from an older masi). */
     actives?: MasiActiveCv[];
   };
   /** How many sources each "Show" of the Sources page lists, and ALL. */
@@ -2055,7 +2055,7 @@ export interface MasiListingFilter {
   event?: MasiListingEvent;
   from?: string;
   to?: string;
-  /** `column,asc|desc` (ops plan 112); the list's own order when absent. */
+  /** `column,asc|desc`; the list's own order when absent. */
   sort?: string;
   page?: number;
   size?: number;
@@ -2228,7 +2228,7 @@ export interface MasiBookingFilter {
   to?: string;
   /** The language applied in; 'none' for the interviews whose language is not known. */
   language?: string;
-  /** `column,asc|desc` (ops plan 112); the list's own order when absent. */
+  /** `column,asc|desc`; the list's own order when absent. */
   sort?: string;
   page?: number;
   size?: number;
@@ -2385,7 +2385,7 @@ export type MasiVisitOutcome =
 /** Where a visit found the site it judged: the website it had, the register's, its people's, a posting's, a guess. */
 export type MasiSiteFoundBy = 'OWN' | 'REGISTER' | 'CONTACT' | 'POSTING' | 'GUESS';
 
-/** One visit to a company's own site. The last three are absent from a masi that predates them, and null on older visits. */
+/** One visit to a company's own site. The last three are absent from an older masi, and null on older visits. */
 export interface MasiCompanyVisit {
   runAt: string;
   outcome: MasiVisitOutcome;
@@ -2454,7 +2454,7 @@ export interface MasiQuarterFigures {
  */
 export interface MasiYearFigures {
   year: number;
-  /** When the financial year began; absent from a masi that does not send it yet. */
+  /** When the financial year began; absent from an older masi. */
   periodStart?: string;
   periodEnd?: string;
   revenue?: number;
@@ -2469,7 +2469,7 @@ export interface MasiYearFigures {
 
 /**
  * A company's figures, oldest first; none for a company without a registry code, or one the sources never had.
- * `years` is absent from a masi that predates the annual reports.
+ * `years` is absent from an older masi.
  */
 export interface MasiCompanyFigures {
   quarters: MasiQuarterFigures[];
@@ -2598,7 +2598,7 @@ export function fetchMasiPictureTries(
 /**
  * Which of these contacts have a picture: contact id to the newest picture's id, in one request.
  *
- * A list of people showing faces asks once for all of them; asking per person made fifty names cost fifty round trips.
+ * A list of people showing faces asks once for all of them, not once per person.
  */
 export function fetchMasiContactPicturesFor(
   contactIds: number[],
@@ -2646,10 +2646,7 @@ export interface MasiPictureStatus {
   dueNow: number;
 }
 
-/**
- * Whether the picture lane is working, in one answer: "off", "nothing found" and "everything failing" all looked the
- * same in the UI until this existed.
- */
+/** Whether the picture lane is working, in one answer: "off", "nothing found" and "everything failing" told apart. */
 export function fetchMasiPictureStatus(signal?: AbortSignal): Promise<MasiPictureStatus> {
   return masiGet('/contacts/pictures/status', signal, 'load the picture status');
 }
@@ -2792,14 +2789,14 @@ export type MasiLaneName = 'analysis' | 'matching';
 
 /**
  * The lanes, whether masi can call the AI at all (no key, or the AI switched off: no lane runs), and the AI's own switch
- * - every call to Anthropic (absent from a masi before the switch).
+ * - every call to Anthropic (absent from an older masi).
  */
 export interface MasiLanes {
   analysis: MasiLane;
   matching: MasiLane;
   aiReady: boolean;
   ai?: { on: boolean };
-  /** The account's last refusal, kept until the API answers a call (absent from a masi before it). */
+  /** The account's last refusal, kept until the API answers a call (absent from an older masi). */
   account?: MasiAccountRefusal | null;
 }
 
@@ -2874,7 +2871,7 @@ export function runMasiSource(id: number): Promise<void> {
   return masiSend(`/sources/${id}/run`, 'POST', undefined, 'start the run');
 }
 
-/** One change of a source's config, switch or schedule: what, from what to what, by whom, when (ops plan 110 PR 4). */
+/** One change of a source's config, switch or schedule: what, from what to what, by whom, when. */
 export interface MasiSourceChange {
   field: string;
   oldValue: string | null;
@@ -3201,9 +3198,9 @@ export interface MasiStats {
   remote: Record<string, number>;
   techTags: Record<string, number>;
   /**
-   * Over the new jobs that posted a figure in euros of a stated period, as euros a full-time month. A masi from before
-   * it read the unit sends no `excluded`, and a report stored before then has `excluded: null`: in both the figures are
-   * the sources' own numbers in whatever unit they had.
+   * Over the new jobs that posted a figure in euros of a stated period, as euros a full-time month. An older masi
+   * sends no `excluded`, and a report one stored has `excluded: null`: in both the figures are the sources' own
+   * numbers in whatever unit they had.
    */
   salary: {
     posted: number;

@@ -66,8 +66,7 @@ a.card-title {
 
 /* a side of the bar is as wide as its content, or as the bar where that is less: the logo stands in the middle while both
    sides leave it there and gives way to the links where they need the room; what does not fit beside them goes under
-   them. (Held to half the bar, nine links broke "RSS Feeds" in two up to 1440 px, and made every page 1007 px wide on a
-   phone.) */
+   them. */
 .header-top {
   display: flex;
   flex-wrap: wrap;
@@ -473,7 +472,7 @@ a.card-title {
 }
 
 /* in a masi pager the words stand between Previous and Next, centred with them: the margin is for the info line
-   under a react-paginate list (the monitor's pages), and set the words 4 px low here */
+   under a react-paginate list (the monitor's pages), and would set the words 4 px low here */
 .pagination > .pagination-info {
   margin-top: 0;
 }
@@ -1175,8 +1174,7 @@ a.card-title {
   align-items: center;
   margin-bottom: 0.75rem;
 }
-/* "muted" was used on fourteen masi pages and defined nowhere: secondary text, still 5.7:1 on the card. Links keep
-   their colour — a grey link is not seen as one. */
+/* secondary text, 5.7:1 on the card. Links keep their colour — a grey link is not seen as one. */
 .muted {
   color: #666;
 }
@@ -1184,7 +1182,7 @@ a.muted,
 .muted a {
   color: #0066cc;
 }
-/* inputs do not inherit the font: a date input came out in the browser's monospace, 3 px taller than its neighbours */
+/* inputs do not inherit the font: a date input comes out in the browser's monospace, 3 px taller than its neighbours */
 .masi .form-group input {
   font-family: inherit;
   min-height: 38px;
@@ -1424,7 +1422,7 @@ a.muted,
   outline-offset: 2px;
 }
 
-/* a sortable column header (SortableHeader, ops plan 112): the button fills the header - its padding is the header's, a
+/* a sortable column header (SortableHeader): the button fills the header - its padding is the header's, a
    finger's 44 px at least - and reads as the other headers do (a button would drop their uppercase); a long label wraps
    inside the column's steady width, its mark kept to the last word */
 .table th[aria-sort] {
@@ -1714,7 +1712,7 @@ a.muted,
   margin-top: 12px;
   overflow-wrap: anywhere;
 }
-/* the sent line is an <output> (a live status for screen readers): a block, as the <p> it replaced */
+/* the sent line is an <output> (a live status for screen readers): a block, as a <p> is */
 .masi-send-done {
   display: block;
 }
@@ -1801,7 +1799,7 @@ a.muted,
   margin: 0;
   overflow-wrap: anywhere;
 }
-/* on a phone the term column would leave the figures a third of the card, and "80,000–110,000 EUR / year" broke
+/* on a phone the term column would leave the figures a third of the card, and "80,000–110,000 EUR / year" would break
    before its "year": the term goes above its value instead, the value gets the card's width */
 @media (max-width: 600px) {
   .masi-terms {
@@ -2266,8 +2264,8 @@ a.muted,
   overflow-x: auto;
   max-width: 100%;
   min-width: 0;
-  /* the week scrolls inside itself, and nothing of it is painted outside its box. Measured: without this the seven
-     columns' own width made the PAGE scroll sideways as well at phone width, beside the grid's own scrollbar */
+  /* the week scrolls inside itself, and nothing of it is painted outside its box: without this the seven columns' own
+     width makes the page scroll sideways as well at phone width, beside the grid's own scrollbar */
   contain: paint;
   scrollbar-width: thin;
   scroll-snap-type: x proximity;
@@ -2394,7 +2392,7 @@ a.muted,
   }
 }
 @media (max-width: 700px) {
-  /* the two datetime inputs are 260 px wide on their own: in one nowrap row they carried the page 280 px sideways */
+  /* the two datetime inputs are 260 px wide on their own: in one nowrap row they would carry the page sideways */
   .masi-event-form .form-row {
     flex-wrap: wrap;
     align-items: stretch;
@@ -2427,8 +2425,8 @@ a.muted,
     margin-right: 0.15rem;
     color: #6c757d;
   }
-  /* a count and the day's number fill their cell's width, never more: at 2.75rem a count reached 9 px, and the
-     number 5 px, into the next day's cell, where a tap opened the wrong day. They keep their finger-sized height. */
+  /* a count and the day's number fill their cell's width, never more: at 2.75rem they would reach into the next day's
+     cell, where a tap opens the wrong day. They keep their finger-sized height. */
   .masi-day-counts a,
   .masi-month .masi-day-number {
     min-width: 0;
@@ -2532,7 +2530,7 @@ a.muted,
   cursor: pointer;
 }
 
-/* and says when it cannot be pressed: a disabled Approve looked exactly like an enabled one */
+/* and says when it cannot be pressed */
 .masi button.status-badge:disabled {
   opacity: 0.6;
   cursor: not-allowed;
@@ -2581,7 +2579,7 @@ a.muted,
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  /* solid: 14 % white over the 82 % black backdrop, as it showed - so the arrow's contrast is the one judged */
+  /* solid: 14 % white over the 82 % black backdrop - so the arrow's contrast is the one judged */
   background: #484848;
   border: none;
   color: #fff;
@@ -2737,15 +2735,15 @@ a.muted,
   margin-top: 16px;
 }
 
-/* a source's own config and its changes, and the deployment's switches (ops plan 110 PR 4): nothing about collection is
-   invisible. A long config scrolls inside its own box, never the page. */
+/* a source's own config and its changes, and the deployment's switches: nothing about collection is invisible. A long
+   config scrolls inside its own box, never the page. */
 .masi-subtitle {
   font-size: 0.95rem;
   margin: 12px 0 6px;
 }
 /* An opened source spans the sources table (1000 px, scrolling inside its card on a phone): a cell across the table is
-   as wide as the table, so its changes ran past the screen. The panel takes the visible box's width instead - the box
-   is a size container for it - and stays in view while the table scrolls; the runs table scrolls inside the panel. */
+   as wide as the table, past the screen. The panel takes the visible box's width instead - the box is a size
+   container for it - and stays in view while the table scrolls; the runs table scrolls inside the panel. */
 .masi-table-scroll:has(> .masi-sources-table) {
   container-type: inline-size;
 }
@@ -2757,15 +2755,15 @@ a.muted,
 }
 /* An opened source - a row's panel, or the source alone - scrolls its runs inside it, never the page. Its runs have
    a width of their own: in a row they sit in a cell of the sources table, whose fixed columns break anywhere
-   (.masi-table-fixed td), and a runs table only as wide as the phone took that over - each date stood a letter to a
-   line. At 800 px every column holds its words (measured: a date two lines, no word cut). */
+   (.masi-table-fixed td), and a runs table only as wide as the phone would take that over - each date a letter to a
+   line. At 800 px every column holds its words (a date two lines, no word cut). */
 .masi-source-opened {
   overflow-x: auto;
 }
 .masi-source-opened .masi-runs {
   min-width: 800px;
 }
-/* The source alone, read down as one record: a 1000 px row put its cron, health and actions off a phone's screen. */
+/* The source alone, read down as one record: a 1000 px row puts its cron, health and actions off a phone's screen. */
 .masi-source-own {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -2810,8 +2808,7 @@ a.muted,
 }
 /* On a phone the Sources card's own padding narrower: its 16 px more width hold the title and its counts on one line,
    the Assistant's note on one, the search's label beside its field - so the list's search and "Show" stay on the first
-   screen under the switches (measured at 390 x 844: "Show" ends at 773 px, was 870; with the AI budget under the
-   switches 823, was 920). Every word and every 44 px target as before; a desktop's card unchanged. */
+   screen under the switches (at 390 x 844: "Show" ends at 773 px; with the AI budget under the switches at 823). */
 @media (max-width: 600px) {
   .masi-sources-card {
     padding: 12px;
@@ -2840,9 +2837,9 @@ a.muted,
   padding-left: calc(var(--masi-switch-box) + var(--masi-switch-gap));
   margin-bottom: 8px;
 }
-/* a switch's label is its finger target: 44 px tall at the least, its box 20 px (the browser's 13 px box alone was
-   all a finger could hit). Its spare height above its words, not under them: under, it parted the words from what
-   the switch says of itself and pushed that against the next switch */
+/* a switch's label is its finger target: 44 px tall at the least, its box 20 px, not the browser's 13 px. Its spare
+   height above its words, not under them: under, it would part the words from what the switch says of itself and push
+   that against the next switch */
 .masi-switch-row > label {
   display: inline-grid;
   grid-template-columns: var(--masi-switch-box) auto;
@@ -2882,7 +2879,7 @@ a.muted,
    box whatever lines its words wrap to. Taller than any row (its negative margin keeps it out of the row's height),
    the group clips it at the AI's row's foot, where that row's stretch ends: the 8 px over the group is the row's
    margin. The group is a <fieldset> without a fieldset's frame; a fieldset holds its rows' margins inside it (a new
-   formatting context), so the last row's gap is the group's own - collapsing with what follows, as a row's did */
+   formatting context), so the last row's gap is the group's own - collapsing with what follows, as a row's does */
 .masi-ai-lanes {
   border: 0;
   min-width: 0;
@@ -3084,9 +3081,9 @@ a.muted,
 }
 
 /*
- * masi company card, its people on a phone: five columns side by side left only the name and "posted for" in view, the
- * rest a sideways scroll away (the operator, 2026-11-12). Below 700 px each person is a block of labelled lines; an
- * empty line (nobody else's company, no address) is left out.
+ * masi company card, its people on a phone: five columns side by side would leave only the name and "posted for" in
+ * view, the rest a sideways scroll away. Below 700 px each person is a block of labelled lines; an empty line (nobody
+ * else's company, no address) is left out.
  */
 @media (max-width: 700px) {
   .masi-people-stack,

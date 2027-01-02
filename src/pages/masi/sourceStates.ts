@@ -46,7 +46,7 @@ export function stateWords(state: string): string {
   return state in SHOW_WORDS ? SHOW_WORDS[state as MasiSourceState] : state.toLowerCase();
 }
 
-/** A source's facts as masi answers them (MasiSource): what its alerts said. */
+/** A source's facts as masi answers them (MasiSource). */
 interface Facts {
   staleSince: string | null;
   notClosingSince: string | null;

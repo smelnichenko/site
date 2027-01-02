@@ -26,9 +26,9 @@ import { formatUsd } from './format';
 import { SEPARATOR } from './figureLinks';
 
 /**
- * The assistant's report of a period, the caller's own part with everyone's figures, laid out as the approved prototype
- * (2026-12): at a glance, month by month and week by week, the funnel, the calls to come and held, the market, the cost,
- * then each application's timeline month by month. Every figure is masi's own; dates are absolute, in the report's zone.
+ * The assistant's report of a period, the caller's own part with everyone's figures: at a glance, month by month and
+ * week by week, the funnel, the calls to come and held, the market, the cost, then each application's timeline month by
+ * month. Every figure is masi's own; dates are absolute, in the report's zone.
  */
 
 const FIRST = '#2a78d6';

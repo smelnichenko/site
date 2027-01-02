@@ -176,7 +176,7 @@ function MasiCv() {
       setNote('');
       setMessage(`Version ${r.version.version} saved (not active yet)`);
       // the editor keeps the version just saved: the server's master is the ACTIVE one, which a new version is not yet -
-      // reloading it here put the old active text in the editor under the new version's number, and the next save kept it
+      // reloading it here would put the old active text in the editor under the new version's number
       await reloadVersions();
       const saved = await fetchCvVersion(r.version.version);
       setYaml(saved.yaml ?? yaml);

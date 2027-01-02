@@ -866,9 +866,8 @@ describe('api - masi calendar', () => {
   });
 
   /**
-   * A delete answers 204 with NO body: Response.json() rejects on one. Before the 204 branch the caller read a
-   * successful delete as "Failed to delete the event". The shared mockResponse helper resolves json() whatever the
-   * status, so it cannot see this at all — the response here rejects, as a real one does.
+   * A delete answers 204 with no body: Response.json() rejects on one. The shared mockResponse helper resolves json()
+   * whatever the status, so it cannot see this at all — the response here rejects, as a real one does.
    */
   it('reads a 204 delete as a success, though its empty body cannot be parsed', async () => {
     mockFetch.mockResolvedValueOnce({
@@ -1328,7 +1327,7 @@ describe('api - masi send on click', () => {
     mockFetch.mockResolvedValueOnce(mockResponse(left, { status: 202 }));
     await expect(api.sendMasiPackage(11, 40, 'h1')).resolves.toEqual(left);
 
-    // the words masi once sent with a 500 are now a failure like any other: the typed answer is the only sign of a mail
+    // a 500 whose words say the mail left is a failure like any other: the typed answer is the only sign of a mail
     mockFetch.mockResolvedValueOnce(
       mockResponse(
         { error: 'the mail LEFT (Message-ID <m9@pmon.dev>) but was not recorded (timeout)' },
@@ -1584,8 +1583,8 @@ describe('api - masi answers taken as masi sends them', () => {
 
   /**
    * What the types promise, checked by the compiler (the gate's tsc), not at run time: a live count has every key - one
-   * missing is no answer of masi's, never read as 0 (a missing ATTENTION read as 0 said "All enabled sources are
-   * well") - a report's may lack only RUNNING and DISABLED_AUTO, and the dashboard's packages have every status.
+   * missing is no answer of masi's, never read as 0 - a report's may lack only RUNNING and DISABLED_AUTO, and the
+   * dashboard's packages have every status.
    */
   it('types every key masi always sends as there', () => {
     expectTypeOf<api.MasiSourceCounts['ATTENTION']>().toEqualTypeOf<number>();

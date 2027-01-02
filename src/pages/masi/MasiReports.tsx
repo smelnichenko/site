@@ -19,7 +19,7 @@ import { defaultRange, errorMessage, formatDateTime, lastMonth, periodLabel } fr
 import MasiTable from '../../components/MasiTable';
 
 /** Stored weekly, monthly and period reports, a period's asked for here, and live stats over any range of days. */
-/** What each column of the reports list sorts by (ops plan 112): the period by where it starts. */
+/** What each column of the reports list sorts by: the period by where it starts. */
 const REPORT_SORTS: Record<string, (r: MasiReportSummary) => SortValue> = {
   kind: (r) => r.kind,
   period: (r) => r.periodStart,

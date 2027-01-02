@@ -184,7 +184,7 @@ function AddressField({
 }
 
 /**
- * The address filter of the jobs, the companies and the people (ops plan 115): a place typed and chosen, then the list
+ * The address filter of the jobs, the companies and the people: a place typed and chosen, then the list
  * in it or within a distance of it; taken off like the lists' other filters. `id`: the field's, for a label of the page.
  */
 export default function AddressFilter({

@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 /**
  * Where around the chosen place a list looks: in it, or within the km typed - applied as they are typed. A text box: a
- * browser's number box drops the comma many write ("12,5" became 125).
+ * browser's number box drops the comma many write ("12,5" becomes 125).
  */
 export default function AddressDistance({
   km,

@@ -64,8 +64,8 @@ export default function MasiJobDetail() {
 
   const reload = useCallback(
     async (signal?: AbortSignal) => {
-      // the hint is loaded WITH the job: it sits above the note and the buttons, and arriving late it pushed them
-      // two to ten lines down under the finger. It is a hint — when it cannot be loaded the page is none the worse
+      // the hint is loaded WITH the job: it sits above the note and the buttons, and arriving late it would push them
+      // down under the finger. It is a hint — when it cannot be loaded the page is none the worse
       const [j, ps, cv, alike, past, booked] = await Promise.all([
         fetchMasiJob(jobId, signal),
         fetchMasiPackages({ job: jobId }, signal),

@@ -35,7 +35,7 @@ const COLOURS = {
   labourTaxes: '#c77700',
   /** the annual reports' headcount: a hue of its own, dashed, held across each year — not a paler employees blue */
   annual: '#b35900',
-  /** a tint of the profit blue: to a colour-blind reader the ochre it replaced was the revenue green */
+  /** a tint of the profit blue: to a colour-blind reader an ochre is the revenue green */
   operatingProfit: '#5b8ac2',
   profit: '#1f4e79',
 };
@@ -189,7 +189,7 @@ export default function FiguresCard({ company }: Readonly<Props>) {
                     isAnimationActive={false}
                   />
                   {/* a year's average held across its four quarters: a dashed step in a hue of its own, which the
-                      legend shows dashed — it runs close to the count, and a paler blue vanished into it */}
+                      legend shows dashed — it runs close to the count, and a paler blue would vanish into it */}
                   {annualHeads && (
                     <Line
                       type="stepAfter"

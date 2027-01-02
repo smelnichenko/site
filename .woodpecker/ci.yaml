@@ -1,8 +1,8 @@
 # CI: Run checks on push to non-main branches or PRs
 
-# ONE run per change: the pull request's. With `push` listed too, a push to a branch that has an open
-# PR fired BOTH pipelines - two identical runs of the same sha, racing for the same agent and, here,
-# for the same workspace. Nothing lands without a PR; cd.yaml still deploys on push to main.
+# One run per change: the pull request's. With `push` listed too, a push to a branch that has an open
+# PR fires both pipelines - two identical runs of the same sha, racing for the same agent and the
+# same workspace. Nothing lands without a PR; cd.yaml deploys on push to main.
 when:
   - event: pull_request
 
@@ -85,9 +85,7 @@ steps:
 
   # The masi pages' layout in headless Chromium with the real stylesheet (layout/): what vitest cannot see, as jsdom
   # does no layout and no unit test loads index.css. The image's browsers are the ones @playwright/test expects:
-  # the first command fails when the two drift apart, so a bump of one is a bump of both. The image's version read from
-  # this file's own image line (Renovate's playwright group moves the line; a version written into the check stayed
-  # behind it - 1.58.2 against v1.65.1, site#85)
+  # the first command fails when the two drift apart. It reads the image's version from this file's own image line.
   - name: layout
     image: mcr.microsoft.com/playwright:v1.66.1-noble
     depends_on: [install]
@@ -98,7 +96,7 @@ steps:
       - npm run test:layout
     backend_options:
       kubernetes:
-        # ubuntu (1000), the workspace's owner: the clone and npm ci ran as 1000, and pwuser (1001) could not write
+        # ubuntu (1000), the workspace's owner: the clone and npm ci run as 1000, and pwuser (1001) cannot write
         # node_modules/.vite-temp. The browsers in /ms-playwright are world-readable.
         securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
         resources:
@@ -109,10 +107,9 @@ steps:
     image: git.pmon.dev/schnappy/sonar-scanner:latest
     depends_on: [test]
     commands:
-      # Pull requests analyse into their OWN project (schnappy-site-pr): SonarQube CE has no branch analysis, and pull
-      # requests writing into schnappy-site mixed main's record with every branch's - its dashboard showed whoever
-      # pushed last (masi's split, 2026-09-20; this repo's 2026-11-16). cd.yaml analyses main into schnappy-site.
-      # A missing token fails the gate: one that skips itself green is a gate nobody enforces.
+      # Pull requests analyse into their own project (schnappy-site-pr): SonarQube CE has no branch analysis, and pull
+      # requests writing into schnappy-site would mix main's record with every branch's. cd.yaml analyses main into
+      # schnappy-site. A missing token fails the gate: one that skips itself green is a gate nobody enforces.
       - '[ -n "$SONAR_TOKEN" ] && [ -n "$SONAR_HOST_URL" ] || { echo "SONAR_TOKEN or SONAR_HOST_URL is missing: the quality gate cannot be checked"; exit 1; }'
       - sonar-scanner -Dsonar.projectKey=schnappy-site-pr -Dsonar.projectName='Schnappy Site (pull requests)'
     backend_options:

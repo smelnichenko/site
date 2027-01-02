@@ -21,7 +21,7 @@ vi.mock('../../services/api', () => ({
 const api = await import('../../services/api');
 
 // The fake clock run inside act: a poll it fires is answered, and React applies the answer, before the test reads the
-// page. Outside act every answer was an update "not wrapped in act(...)" - on CI's Node 22, 262 warnings a run.
+// page. Outside act every answer is an update "not wrapped in act(...)".
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 const v1: CvVersionMeta = {
@@ -442,7 +442,6 @@ describe('MasiCv', () => {
       );
     });
 
-    // ---- audit additions ----
     const runningInto = (language: string, sourceVersion = 1) => ({
       state: 'RUNNING' as const,
       sourceVersion,
@@ -474,7 +473,7 @@ describe('MasiCv', () => {
         expect(polls()).toBe(0); // not sooner than 5 s
         await advance(100);
         // nor later: asked at once, not waited for - a wait lets the real clock move the fake one on, and an ask every
-        // 5.1 s passed
+        // 5.1 s would pass
         expect(polls()).toBe(1);
         await waitFor(() => expect(status).toHaveTextContent(/^Translating into Estonian…$/));
         for (let i = 2; i < 60; i++) {

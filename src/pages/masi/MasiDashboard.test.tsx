@@ -138,7 +138,7 @@ describe('MasiDashboard', () => {
     expect(screen.getByTestId('cost-breakdown')).toHaveTextContent(
       'extract $0.50 · tune $3.00 · $0.75 per package',
     );
-    // switched off (a masi from before the key's flag says nothing of the key): the amber word, not the red one
+    // switched off (an older masi says nothing of the key): the amber word, not the red one
     expect(within(cost).getByRole('status')).toHaveTextContent(
       'AI switched off: no call to Anthropic.',
     );

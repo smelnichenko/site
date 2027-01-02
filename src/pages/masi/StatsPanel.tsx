@@ -141,8 +141,8 @@ function excludedLine(n: number): string {
 /**
  * The period's salary figures. A masi that reads the unit sends `excluded` and its figures are euros a full-time month
  * (the postings in another currency or of no stated period counted apart). An older one sends no `excluded`, and a
- * report stored before the unit was read has `excluded: null`: in both the figures are the sources' own numbers in
- * whatever unit they had, shown as they always were, with no unit.
+ * report it stored has `excluded: null`: in both the figures are the sources' own numbers in whatever unit they had,
+ * shown with no unit.
  */
 function SalaryCard({
   salary,
@@ -168,7 +168,7 @@ function SalaryCard({
             </FigureLink>
           </Tied>
         ) : (
-          // the old figure counted every posted salary, read or not: no list holds exactly those rows
+          // an older masi's figure counts every posted salary, read or not: no list holds exactly those rows
           `${posted})`
         )}
       </div>

@@ -65,11 +65,9 @@ export default function ChessBoard({ game, uuid, onMove, disabled }: Readonly<Ch
     );
   };
 
-  // Memoized so handleSquareClick can list it honestly. This is NOT fixing a live bug: `chess` is a
-  // useState-held instance whose identity never changes and which is mutated in place, and
-  // getMoveOptions is memoized on it, so a stale copy of selectSquare reads the same live board and
-  // behaves identically. It captures no render-scoped value. The memoization keeps that true — if
-  // selectSquare ever closes over render state (moveFrom, isMyTurn), the deps will already be right.
+  // Memoized so handleSquareClick can list it in its deps. It captures no render-scoped value: `chess`
+  // is a useState-held instance whose identity never changes and which is mutated in place, and
+  // getMoveOptions is memoized on it.
   const selectSquare = useCallback(
     (sq: Square) => {
       if (chess.get(sq)?.color === chess.turn()) {

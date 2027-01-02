@@ -89,7 +89,7 @@ describe('StatsPanel', () => {
 });
 
 describe('StatsPanel salary', () => {
-  /** masi since it reads a posting's currency and period: full-time monthly euros, and the count it left out. */
+  /** A masi that reads a posting's currency and period: full-time monthly euros, and the count it left out. */
   const salary = { posted: 2, lowest: 2500, medianMin: 2750, medianMax: 4500, highest: 12000 };
   const region = (name: RegExp) => screen.getByRole('region', { name });
 
@@ -366,7 +366,7 @@ describe('StatsPanel outcomes', () => {
   it('hides the section on a report stored before masi counted outcomes', () => {
     render(<StatsPanel stats={{ ...stats, outcomes: null }} />);
     expect(screen.queryByRole('region', { name: 'Outcomes' })).not.toBeInTheDocument();
-    // a masi from before the outcomes sends no field at all
+    // an older masi sends no field at all
     const older = { ...stats };
     delete older.outcomes;
     render(<StatsPanel stats={older} />);

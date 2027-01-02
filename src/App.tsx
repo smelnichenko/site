@@ -356,7 +356,7 @@ function App() {
                   </ProtectedRoute>
                 }
               />
-              {/* the contacts list became the people list: a saved link lands there */}
+              {/* a saved link to the contacts list lands on the people list */}
               <Route path="/masi/contacts" element={<Navigate to="/masi/persons" replace />} />
               <Route
                 path="/masi/sources"

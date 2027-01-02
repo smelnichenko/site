@@ -8,8 +8,6 @@ if [ -z "$DNS_RESOLVER" ]; then
   exit 1
 fi
 
-# Substitute environment variables in nginx config
 envsubst '${API_BACKEND_HOST} ${DNS_RESOLVER}' < /etc/nginx/templates/default.conf.template > /etc/nginx/conf.d/default.conf
 
-# Start nginx
 exec nginx -g 'daemon off;'

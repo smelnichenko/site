@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 
 /**
- * How every masi list sorts (ops plan 112): the sort lives in the URL as `sort=column,asc|desc`, so it survives a
+ * How every masi list sorts: the sort lives in the URL as `sort=column,asc|desc`, so it survives a
  * reload and a shared link; a new sort starts again at page 1. A header press sorts by that column ascending, the next
  * press descending. A page with a second sortable table names its own parameter; `paged` false for a table the page's
  * pager does not page (a source's runs under a page of sources): its sort keeps the page where it is.

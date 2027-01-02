@@ -27,7 +27,7 @@ export function addressWords({ name, where }: MasiAddressSuggestion): string {
 }
 
 /**
- * The address filter of a masi list (ops plan 115): it lives in the page's address like the list's other filters, so a
+ * The address filter of a masi list: it lives in the page's address like the list's other filters, so a
  * view can be shared and comes back after a reload.
  */
 export function useAddress(): AddressChoice {

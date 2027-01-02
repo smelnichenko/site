@@ -73,7 +73,7 @@ export function byCompany(ties: MasiPersonTie[]): CompanyTies[] {
   return [...out.values()];
 }
 
-/** What the ties of a role are, so a count says what it counts: a bare "×7" read as nothing (2026-10-19). */
+/** What the ties of a role are, so a count says what it counts: a bare "×7" reads as nothing. */
 const COUNTED: Record<string, string> = {
   POSTED_FOR: 'postings',
   REPRESENTS: 'register records',

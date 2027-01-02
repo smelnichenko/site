@@ -113,12 +113,12 @@ function renderApp(route: string) {
   );
 }
 
-/** The PR9 invariant: the masi pages exist for JOBS holders only, and the nav shows them only to those. */
+/** The masi pages exist for JOBS holders only, and the nav shows them only to those. */
 /**
- * A guarded page refused: the redirect landed on the dashboard (METRICS), which waits on its configs - this file's fetch
+ * A guarded page refused: the redirect lands on the dashboard (METRICS), which waits on its configs - this file's fetch
  * never answers them. Waited for before a guarded page's absence is asserted: the pages are lazy, so a page let in would
- * mount after the navigation is drawn, and an assertion at the navigation passed with the guard gone (its chunk not yet
- * loaded); the loading fallback is a spinner with no words, never this.
+ * mount after the navigation is drawn, and an assertion at the navigation would pass with the guard gone (its chunk not
+ * yet loaded); the loading fallback is a spinner with no words, never this.
  */
 const landedOnTheDashboard = () => screen.findByText('Loading...');
 
@@ -166,7 +166,7 @@ describe('masi routes and nav', () => {
     expect(tab).toHaveClass('active');
   });
 
-  /** The people list is reachable, and a saved link to the contacts list it replaced lands on it. */
+  /** The people list is reachable, and a saved link to the contacts list lands on it. */
   it.each(['/masi/persons', '/masi/contacts'])(
     'renders the people list at %s with its tab',
     async (route) => {

@@ -72,7 +72,7 @@ steps:
 
   # ============== BUILD + PUSH IMAGE (rootless BuildKit) ==============
   # the build runs beside sonar (both after the tests), on the node_modules the test step installed: an npm ci here
-  # reinstalled them while sonar's scanner read them (pipeline 366, 2026-12-02: "Cannot find package hpagent")
+  # would reinstall them while sonar's scanner reads them
   - name: build-dist
     image: node:26-bookworm-slim
     volumes:
@@ -150,7 +150,7 @@ steps:
             target:
               env: INFRA_TOKEN
 
-  # ============== PROMOTE TO PROD (operator 2026-10-22: no more half-year pile-ups) ==============
+  # ============== PROMOTE TO PROD ==============
   - name: promote-prod
     image: git.pmon.dev/schnappy/ci-tools:latest # ci-deploy in it; its user ci (uid 1000)
     when:

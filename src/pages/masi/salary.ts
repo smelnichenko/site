@@ -51,8 +51,8 @@ export interface JobSalary {
 }
 
 /**
- * A masi from before it read the unit sends neither salaryCurrency nor salaryPeriod (undefined, not null): its figures
- * are printed as the page always printed them, so nothing changes until the new masi is deployed.
+ * An older masi sends neither salaryCurrency nor salaryPeriod (undefined, not null): its figures are printed as they
+ * come, with no unit.
  */
 function fromOldMasi(job: SalaryFields): boolean {
   return job.salaryCurrency === undefined && job.salaryPeriod === undefined;

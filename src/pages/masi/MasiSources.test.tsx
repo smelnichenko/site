@@ -278,12 +278,7 @@ describe('MasiSources', () => {
     expect(second).toEqual({ countryId: '5a08cc451b7ce3b929d4128b', pageSize: 12 });
   });
 
-  /**
-   * A running source says how far it has got, from figures the collector writes as it goes.
-   *
-   * Until those were written mid-run the row could only say "running" for two hours while several thousand people had
-   * already been read.
-   */
+  /** A running source says how far it has got, from figures the collector writes as it goes. */
   it('shows a running source its calls and people, from the newest run', async () => {
     vi.mocked(api.fetchMasiSourceList).mockResolvedValue(listed([{ ...cvee, running: true }]));
     vi.mocked(api.fetchMasiSourceRuns).mockResolvedValue({
@@ -503,8 +498,8 @@ describe('MasiSources', () => {
   });
 
   /**
-   * What the sources' alerts said is a degraded source's detail here: masi answers such a source DEGRADED, and its notes
-   * say why - never a green "ok" beside "stale".
+   * A degraded source's detail: masi answers such a source DEGRADED, and its notes say why - never a green "ok" beside
+   * "stale".
    */
   it('shows a source a fact degrades as degraded, the fact its note, the refused hosts by name', async () => {
     const stale: MasiSource = {
@@ -674,7 +669,7 @@ describe('MasiSources', () => {
     expect(health).toHaveTextContent('5 failure(s) in a row');
     expect(screen.getByLabelText('Cron for ats:wise')).toHaveValue('0 17 * * * *');
     expect(screen.getByLabelText('Requests per day for ats:wise')).toBeInTheDocument();
-    // its name is the page's title, no button: pressed, it closed the source and left the page empty
+    // its name is the page's title, no button: a press on one would close the source and leave the page empty
     expect(screen.getByText('Wise (Greenhouse)', { selector: '.card-title' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Wise (Greenhouse)' })).not.toBeInTheDocument();
     // its actions work here too: the source is read again after
@@ -841,8 +836,8 @@ describe('MasiSources', () => {
       const view = renderAt('/masi/sources', '/masi/sources', <MasiSources />);
       await screen.findByText('cv.ee');
       // once at once: a run that started while the page was closed is part way already. Waited for: the poll starts in
-      // an effect run after the commit that shows the row, and asserted at once it was sometimes not yet run (a full
-      // suite, once in five: "called 0 times"); the interval is faked, so only the poll at once can be the one call
+      // an effect run after the commit that shows the row; the interval is faked, so only the poll at once can be the
+      // one call
       await waitFor(() => expect(api.fetchMasiSourceRuns).toHaveBeenCalledTimes(1));
       await act(() => vi.advanceTimersByTimeAsync(14_999));
       expect(api.fetchMasiSourceRuns).toHaveBeenCalledTimes(1);

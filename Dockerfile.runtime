@@ -11,7 +11,6 @@ COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY security-headers.conf /etc/nginx/security-headers.conf
 COPY security-headers-base.conf /etc/nginx/security-headers-base.conf
 
-# Copy entrypoint script
 COPY docker-entrypoint.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh
 
@@ -26,15 +25,11 @@ RUN mkdir -p /var/cache/nginx /var/run && \
     touch /var/run/nginx.pid && \
     chown nginx:nginx /var/run/nginx.pid
 
-# Expose port
 EXPOSE 8080
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
     CMD wget --no-verbose --tries=1 --spider http://localhost:8080/ || exit 1
 
-# Run as nginx user
 USER nginx
 
-# Use custom entrypoint
 ENTRYPOINT ["/docker-entrypoint.sh"]

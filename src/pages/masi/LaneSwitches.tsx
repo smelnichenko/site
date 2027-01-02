@@ -96,7 +96,7 @@ export default function LaneSwitches() {
   // the AI switched off, no lane runs: each lane's box shown off and not to be switched, whatever the lane itself is
   // set to - masi keeps that setting, and the box shows it again once the AI is on
   const aiOff = ai?.on === false;
-  // a masi from before the switch answers none: no AI box, the lanes on their own as before it
+  // an older masi answers none: no AI box, the lanes on their own
   const aiShown = !!ai || !lanes;
   const aiFailed = error?.lane === 'ai' ? error.text : null;
   const aiNameId = `${ids}-ai-name`;
@@ -135,7 +135,7 @@ export default function LaneSwitches() {
             screen reader is told it */}
         {failed && (
           <span className={noteClass('ERROR')} role="alert" id={errorId}>
-            {/* the space outside the hidden name: inside, a screen reader ran the two together */}
+            {/* the space outside the hidden name: inside, a screen reader runs the two together */}
             <span className="sr-only">{short}:</span> {failed}
           </span>
         )}

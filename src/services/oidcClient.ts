@@ -1,11 +1,7 @@
 import { OIDC_CONFIG } from '../config/oidc';
 
 /**
- * The tokens, kept in sessionStorage as well as in memory.
- *
- * In memory alone they did not survive a reload: the refresh token was gone after the first navigation, getAccessToken()
- * answered null, the request went out without an Authorization header and masi answered 401 - on a page the operator
- * was logged in to (measured 2026-11-02: GET /contacts/9671/pictures 401 at 18:57, right after a login at 18:50).
+ * The tokens, kept in sessionStorage as well as in memory: in memory alone they do not survive a reload.
  * sessionStorage ends with the tab, which is what a login should do; it is not shared with another tab.
  */
 const STORAGE_KEY = 'oidc_tokens';

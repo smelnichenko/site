@@ -544,9 +544,9 @@ for (const width of [390, 1366]) {
 
 /**
  * The source line on a phone's range of widths: each source its own line, no separator to start a wrapped one, and the
- * file's date never broken (at 412–460 px it broke inside "10 Jul 2026" before).
+ * file's date never broken.
  */
-// a test per width: seven page loads in one test overran its 30 s on the loaded CI node
+// a test per width: seven page loads in one test would overrun its 30 s on a loaded CI node
 for (const width of [360, 390, 412, 430, 440, 460, 480]) {
   test(`company sources: one under the other, the date whole, at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -1433,7 +1433,7 @@ test('the people list scrolls inside its card on a phone, the page never sideway
 });
 
 /**
- * Every masi list's sortable headers (ops plan 112) as a person meets them: each reads as the other headers do
+ * Every masi list's sortable headers as a person meets them: each reads as the other headers do
  * (uppercase - a button drops it unless told), fills its header so the press is at least a finger's 44 px, and shows
  * its whole label - wrapped inside the column's steady width, never cut.
  */
@@ -1479,8 +1479,8 @@ for (const width of [390, 1366]) {
 }
 
 /**
- * The live stats' charts (the operator, 2026-11-08: "these should be charts") as drawn: four charts, each with its plot,
- * the pairs with both lines and their end names inside the chart, nothing past the page's width - on a desktop and a phone.
+ * The live stats' charts as drawn: four charts, each with its plot, the pairs with both lines and their end names
+ * inside the chart, nothing past the page's width - on a desktop and a phone.
  */
 for (const width of [390, 1366]) {
   test(`the live stats are charted day by day, every chart whole, at ${width} px`, async ({
@@ -1545,7 +1545,7 @@ for (const width of [390, 1366]) {
 }
 
 /**
- * Nothing about collection is invisible (ops plan 110 PR 4): the deployment's switches on the Sources page, a source's
+ * Nothing about collection is invisible: the deployment's switches on the Sources page, a source's
  * whole config and its changes when opened - a long config scrolls inside its own box, the page never sideways.
  */
 for (const width of [390, 1366]) {
@@ -1594,7 +1594,7 @@ for (const width of [390, 1366]) {
 
 /**
  * The Sources page's switches (the Assistant, the AI and the two AI lanes) are finger targets: each one's label, the box and its
- * words, 44 px tall; the box itself 20 px - the browser's bare 13 px box was all a finger could hit. What a switch says
+ * words, 44 px tall; the box itself 20 px, not the browser's bare 13 px. What a switch says
  * of itself, wrapped under it on a phone, starts under the label's words, not under the box, and sits nearer them than
  * the next line - its row's, not the next's; beside the label on a desktop, level with its words.
  */
@@ -2009,9 +2009,9 @@ test('a source opened in the list reads its runs whole on a phone', async ({ pag
 });
 
 /**
- * An opened source's runs read whole. In the sources table every cell may break anywhere (its fixed columns), and the
- * runs table under an opened row took that over: on a phone each date stood a letter to a line, a run 400 px tall. The
- * runs keep their words, and their panel scrolls them sideways - never the page.
+ * An opened source's runs read whole. In the sources table every cell may break anywhere (its fixed columns), which the
+ * runs table under an opened row does not take over: on a phone each date would stand a letter to a line. The runs keep
+ * their words, and their panel scrolls them sideways - never the page.
  */
 for (const width of [390, 1366]) {
   test(`an opened source's runs read whole, their panel scrolling them, at ${width} px`, async ({
@@ -2046,8 +2046,8 @@ for (const width of [390, 1366]) {
 }
 
 /**
- * A person's pictures and what each source has left (the operator, 2026-11-09): every image kept, sortable by when it was
- * added, inside the page at a phone's width and a desktop's.
+ * A person's pictures and what each source has left: every image kept, sortable by when it was added, inside the page
+ * at a phone's width and a desktop's.
  */
 for (const width of [390, 1366]) {
   test(`a person's pictures sort by date added, and each source's tries show, at ${width} px`, async ({
@@ -2166,9 +2166,9 @@ async function brokenWords(page: Page, selector: string): Promise<string[]> {
 }
 
 /**
- * The Sources page is its list (the web UI review of plan 118's site change, 2026-11-18): the search and the "Show",
- * each named on the page, on the first screen - above the pictures' and the deployment's panels - and a page change
- * takes the window and the focus to the list's top, its pager's buttons finger targets, their words level with them.
+ * The Sources page is its list: the search and the "Show", each named on the page, on the first screen - above the
+ * pictures' and the deployment's panels - and a page change takes the window and the focus to the list's top, its
+ * pager's buttons finger targets, their words level with them.
  */
 for (const [width, height] of [
   [1366, 768],
@@ -2516,10 +2516,9 @@ async function topBar(page: Page) {
 }
 
 /**
- * The site's own top bar with every link it can have: nothing of it past the screen (it was 1007 px wide on any phone,
- * the page with it), nothing over another, each link where a finger or a pointer reaches it, a finger's 44 px high and on
- * one line - "RSS Feeds" broke in two up to 1440 px, and every link with it was as tall as two lines. One row where it
- * fits, the logo in the middle where the links leave it there.
+ * The site's own top bar with every link it can have: nothing of it past the screen, nothing over another, each link
+ * where a finger or a pointer reaches it, a finger's 44 px high and on one line. One row where it fits, the logo in the
+ * middle where the links leave it there.
  */
 for (const width of [320, 360, 390, 600, 768, 1023, 1024, 1280, 1366, 1440, 1920]) {
   test(`the top bar holds inside the screen, every link whole and reachable, at ${width} px`, async ({
@@ -2540,7 +2539,7 @@ for (const width of [320, 360, 390, 600, 768, 1023, 1024, 1280, 1366, 1440, 1920
 
 /**
  * The same with a user's four links or an admin's nine, and an e-mail of 18 to 64 characters: the logo never has a row for
- * itself (from 30 characters it had, on every phone), the e-mail breaks where a row cannot hold it and is never cut.
+ * itself, the e-mail breaks where a row cannot hold it and is never cut.
  */
 for (const width of [320, 360, 390, 428, 768, 900, 1024, 1136, 1440]) {
   test(`the top bar with a short and a long e-mail, four links and nine, at ${width} px`, async ({
@@ -2653,7 +2652,7 @@ for (const width of [390, 1366]) {
   });
 }
 
-/** The address filter (ops plan 115) of the three lists: closed, its suggestions open, a place chosen, then a distance. */
+/** The address filter of the three lists: closed, its suggestions open, a place chosen, then a distance. */
 for (const list of ['jobs', 'companies', 'persons']) {
   for (const width of [360, 390, 1366]) {
     test(`${list} by place, every state whole, at ${width} px`, async ({ page }) => {
